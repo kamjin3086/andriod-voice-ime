@@ -90,10 +90,10 @@
                 android:textSize="16sp"
                 android:text="@string/status_model_initializing"/>
 
-        <!-- Fixed-height detail slot: hint text and busy sheen share it, so the panel never resizes. -->
+        <!-- Fixed two-line slot for the rolling preview, hints and the loading sheen. -->
         <FrameLayout
                 android:layout_width="match_parent"
-                android:layout_height="18dp"
+                android:layout_height="40sp"
                 android:layout_marginTop="4dp">
 
             <TextView
@@ -104,7 +104,7 @@
                     android:fontFamily="sans"
                     android:gravity="center"
                     android:includeFontPadding="false"
-                    android:maxLines="1"
+                    android:maxLines="2"
                     android:textColor="@color/voice_text_secondary"
                     android:textSize="13sp"/>
 

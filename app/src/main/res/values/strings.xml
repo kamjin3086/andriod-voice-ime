@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Fcitx5 SenseVoice</string>
+    <string name="app_name">Offline Voice IME</string>
     <string name="voice_input">Voice input</string>
     <string name="settings_title">Voice input settings</string>
     <string name="settings_description">Changes are saved automatically and take effect the next time you open the voice panel.</string>
@@ -9,7 +9,7 @@
     <string name="ui_theme">外观 / Appearance</string>
     <string name="ui_theme_description">Follow the system theme, or always use light or dark</string>
     <string name="ime_section">Input method</string>
-    <string name="ime_enabled">Fcitx5 SenseVoice is enabled in system keyboard settings.</string>
+    <string name="ime_enabled">Offline Voice IME is enabled in system keyboard settings.</string>
     <string name="ime_disabled">Not enabled yet. Turn it on in system keyboard settings.</string>
     <string name="open_ime_settings">Open input method settings</string>
     <string name="recognition_section">Recognition</string>
@@ -26,7 +26,7 @@
     <string name="permission_section">Microphone</string>
     <string name="permission_granted">Microphone access granted. Audio stays on this device.</string>
     <string name="reset_defaults">Reset to defaults</string>
-    <string name="permission_explanation">Fcitx5 SenseVoice needs the microphone to capture speech locally. Recordings are not uploaded.</string>
+    <string name="permission_explanation">Offline Voice IME needs the microphone to capture speech locally. Recordings are not uploaded.</string>
     <string name="grant_permission">Grant microphone access</string>
     <string name="permission_denied">Microphone access was denied. Return to the input method and try again.</string>
     <string name="navigate_back">Back</string>
@@ -74,4 +74,13 @@
     <string name="open_third_party_notices">View third-party notices</string>
     <string name="open_model_attribution">View model attribution</string>
     <string name="open_onnx_notices">View ONNX Runtime notices</string>
+    <string name="streaming_model_description">X-ASR 480 ms INT8 · Offline Mandarin and English, including mixed speech.</string>
+    <string name="hotwords_title">Hotwords</string>
+    <string name="hotwords_description">One phrase per line. Use Chinese characters, English letters, digits and spaces (up to 32 phrases, 64 characters each). Leave blank to turn off.</string>
+    <string name="hotwords_placeholder">Enter one word or phrase per line</string>
+    <string name="streaming_silence_description">How long to wait after speech before inserting the result and returning to the previous keyboard.</string>
+    <string name="status_streaming_hint">Pause or tap Stop to finish</string>
+    <string name="status_editor_not_supported">Voice input is unavailable in this field</string>
+    <string name="status_committed">Text inserted</string>
+    <string name="status_committed_hint">Use Back if the previous keyboard does not return</string>
 </resources>

@@ -4,7 +4,8 @@ set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 legal_dir="$root/app/src/main/assets/legal"
 onnx_notices="$legal_dir/onnxruntime_third_party_notices.txt"
-onnx_url="https://raw.githubusercontent.com/microsoft/onnxruntime/v1.27.1/ThirdPartyNotices.txt"
+onnx_url="https://cdn.jsdelivr.net/gh/microsoft/onnxruntime@v1.28.2/ThirdPartyNotices.txt"
+onnx_sha256=0e07b95f3a8d6230037707c5c4a2b554d12c4cb67369669ac255635528ffcee2
 mkdir -p "$legal_dir"
 
 sha256() {
@@ -24,8 +25,8 @@ download_if_missing() {
 
 download_if_missing "$onnx_url" "$onnx_notices"
 
-if [ ! -s "$onnx_notices" ]; then
-    printf 'Failed to download ONNX Runtime ThirdPartyNotices.txt\n' >&2
+if [ "$(sha256 "$onnx_notices")" != "$onnx_sha256" ]; then
+    printf 'ONNX Runtime ThirdPartyNotices.txt checksum mismatch\n' >&2
     exit 1
 fi
 

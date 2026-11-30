@@ -12,29 +12,25 @@ import android.widget.AdapterView
 import android.view.inputmethod.InputMethodManager
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.EditText
 import android.widget.ImageView
 import android.widget.Spinner
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
-import com.google.android.material.materialswitch.MaterialSwitch
 
 class SettingsActivity : AppCompatActivity() {
     private val settingsStore by lazy { AppSettings(this) }
     private lateinit var uiLanguageSpinner: Spinner
     private lateinit var uiThemeSpinner: Spinner
-    private lateinit var languageSpinner: Spinner
-    private lateinit var itnSwitch: MaterialSwitch
-    private lateinit var vadSensitivitySpinner: Spinner
+    private lateinit var hotwordsField: EditText
     private lateinit var endpointSilenceSpinner: Spinner
     private lateinit var imeStatus: TextView
     private lateinit var permissionStatus: TextView
     private lateinit var permissionAction: Button
     private lateinit var imeStatusIcon: ImageView
     private lateinit var permissionStatusIcon: ImageView
-    private lateinit var advancedContent: View
-    private lateinit var advancedChevron: View
     private val microphonePermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { renderPermissionState() }
@@ -47,16 +43,15 @@ class SettingsActivity : AppCompatActivity() {
         configureEdgeToEdge(findViewById(R.id.settings_scroll))
         bindViews()
         populateSpinners()
-        showSettings(settingsStore.load())
+        showSettings(settingsStore.loadStreamingAsr())
         findViewById<Button>(R.id.reset_defaults).setOnClickListener {
-            showSettings(AsrSettings.DEFAULT)
+            showSettings(StreamingAsrSettings())
             applyUiPreferences(UiLanguage.SYSTEM, UiTheme.SYSTEM)
         }
         permissionAction.setOnClickListener { requestMicrophonePermission() }
         findViewById<Button>(R.id.open_ime_settings).setOnClickListener { openInputMethodSettings() }
         bindAboutAndLegal()
         findViewById<View>(R.id.settings_back).setOnClickListener { finish() }
-        findViewById<View>(R.id.advanced_toggle).setOnClickListener { toggleAdvancedSettings() }
 
         if (
             savedInstanceState == null &&
@@ -74,31 +69,25 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
-        settingsStore.save(readSettings())
+        settingsStore.saveStreamingAsr(readSettings())
         super.onPause()
     }
 
     private fun bindViews() {
         uiLanguageSpinner = findViewById(R.id.ui_language)
         uiThemeSpinner = findViewById(R.id.ui_theme)
-        languageSpinner = findViewById(R.id.recognition_language)
-        itnSwitch = findViewById(R.id.use_itn)
-        vadSensitivitySpinner = findViewById(R.id.vad_sensitivity)
+        hotwordsField = findViewById(R.id.hotwords)
         endpointSilenceSpinner = findViewById(R.id.endpoint_silence)
         imeStatus = findViewById(R.id.ime_status)
         permissionStatus = findViewById(R.id.permission_status)
         permissionAction = findViewById(R.id.grant_permission)
         imeStatusIcon = findViewById(R.id.ime_status_icon)
         permissionStatusIcon = findViewById(R.id.permission_status_icon)
-        advancedContent = findViewById(R.id.advanced_content)
-        advancedChevron = findViewById(R.id.advanced_chevron)
     }
 
     private fun populateSpinners() {
         uiLanguageSpinner.setEntries(R.array.ui_language_labels)
         uiThemeSpinner.setEntries(R.array.ui_theme_labels)
-        languageSpinner.setEntries(R.array.recognition_language_labels)
-        vadSensitivitySpinner.setEntries(R.array.vad_sensitivity_labels)
         endpointSilenceSpinner.setEntries(R.array.endpoint_silence_labels)
         uiLanguageSpinner.setSelection(UiLanguage.entries.indexOf(currentUiLanguage(this)))
         uiThemeSpinner.setSelection(UiTheme.entries.indexOf(settingsStore.loadUiTheme()))
@@ -134,20 +123,15 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    private fun showSettings(settings: AsrSettings) {
-        languageSpinner.setSelection(RecognitionLanguage.entries.indexOf(settings.language))
-        itnSwitch.isChecked = settings.useInverseTextNormalization
-        vadSensitivitySpinner.setSelection(VAD_THRESHOLDS.nearestIndex(settings.vadThreshold))
-        endpointSilenceSpinner.setSelection(ENDPOINT_SILENCE_SECONDS.nearestIndex(settings.vadMinSilenceSeconds))
+    private fun showSettings(settings: StreamingAsrSettings) {
+        hotwordsField.setText(settings.hotwords.joinToString("\n"))
+        endpointSilenceSpinner.setSelection(StreamingAsrSettings.SILENCE_CHOICES.indexOf(settings.silenceSeconds))
     }
 
-    private fun readSettings(): AsrSettings = AsrSettings(
-        language = RecognitionLanguage.entries[languageSpinner.selectedItemPosition.coerceIn(RecognitionLanguage.entries.indices)],
-        useInverseTextNormalization = itnSwitch.isChecked,
-        vadThreshold = VAD_THRESHOLDS[vadSensitivitySpinner.selectedItemPosition.coerceIn(VAD_THRESHOLDS.indices)],
-        vadMinSilenceSeconds = ENDPOINT_SILENCE_SECONDS[
-            endpointSilenceSpinner.selectedItemPosition.coerceIn(ENDPOINT_SILENCE_SECONDS.indices)
-        ],
+    private fun readSettings(): StreamingAsrSettings = StreamingAsrSettings.fromStored(
+        hotwordsField.text.toString(),
+        StreamingAsrSettings.SILENCE_CHOICES.getOrNull(endpointSilenceSpinner.selectedItemPosition)
+            ?: StreamingAsrSettings.DEFAULT_SILENCE_SECONDS,
     )
 
     // AppCompat recreates the activity itself when either the locales or the night mode change.
@@ -157,14 +141,6 @@ class SettingsActivity : AppCompatActivity() {
             settingsStore.saveUiTheme(theme)
             AppCompatDelegate.setDefaultNightMode(theme.appCompatMode)
         }
-    }
-
-    private fun FloatArray.nearestIndex(value: Float): Int {
-        var result = 0
-        for (index in 1 until size) {
-            if (kotlin.math.abs(this[index] - value) < kotlin.math.abs(this[result] - value)) result = index
-        }
-        return result
     }
 
     private fun renderImeState() {
@@ -179,12 +155,6 @@ class SettingsActivity : AppCompatActivity() {
         label.setTextColor(color)
         icon.setImageResource(if (ok) R.drawable.ic_check_circle else R.drawable.ic_warning_circle)
         icon.imageTintList = ColorStateList.valueOf(color)
-    }
-
-    private fun toggleAdvancedSettings() {
-        val expand = advancedContent.visibility != View.VISIBLE
-        advancedContent.visibility = if (expand) View.VISIBLE else View.GONE
-        advancedChevron.animate().rotation(if (expand) 180f else 0f).setDuration(200L).start()
     }
 
     private fun isImeEnabled(): Boolean {
@@ -249,9 +219,6 @@ class SettingsActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_REQUEST_MICROPHONE_PERMISSION = "request_microphone_permission"
-        private const val GITHUB_REPOSITORY_URL = "https://github.com/stormrise/fcitx5-sensevoice"
-        private val VAD_THRESHOLDS = floatArrayOf(0.15f, AsrSettings.DEFAULT_VAD_THRESHOLD, 0.4f)
-        private val ENDPOINT_SILENCE_SECONDS =
-            floatArrayOf(0.5f, AsrSettings.DEFAULT_VAD_MIN_SILENCE_SECONDS, 1f, 1.5f)
+        private const val GITHUB_REPOSITORY_URL = "https://github.com/kamjin3086/andriod-voice-ime"
     }
 }

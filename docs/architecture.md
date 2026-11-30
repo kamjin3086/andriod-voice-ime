@@ -1,59 +1,25 @@
 # Architecture
 
-## Boundary
+The app is a standalone voice IME. Unmodified Fcitx5 finds the enabled Android `voice` subtype, then calls the platform IME-switch API. No Fcitx code or Fcitx-specific IPC is required.
 
-`fcitx5-sensevoice` is an independent Android Voice IME. Its only integration contract with Fcitx5 is the standard Android input-method registration and a subtype whose mode is `voice`.
-
-## Threads
-
-| Thread | Responsibilities |
+| Thread | Work |
 |---|---|
-| Android main | IME lifecycle, touch handling, status rendering, permission launch, `InputConnection` access |
-| `fcitx5-sensevoice-audio` | `AudioRecord` creation, blocking reads, stop, release |
-| `fcitx5-sensevoice-asr` | model install/verification, Silero VAD JNI, synchronous SenseVoice decode, native resource release |
+| Android main | IME lifecycle, preview, recording controls, final `InputConnection` write and OS switch-back. |
+| Audio worker | 16 kHz, mono, PCM16 `AudioRecord` with ~100 ms reads; copies only the samples read. |
+| ASR executor | Installs/verifies models, owns sherpa JNI handles, accepts PCM in order, decodes and releases. A backlog cap aborts the utterance rather than losing speech silently or growing a queue. |
 
-The main thread never reads microphone PCM or calls sherpa-onnx decode.
+## One recording transaction
 
-## Recording and recognition
+A newly visible eligible input view arms one automatic recording. Recognition waits for the engine; missing microphone permission or a password field disarms auto-start. Tap in the panel can retry; hold-to-talk is available on retry, with release instead of automatic endpoint. The recording is capped at 30 seconds.
 
-```text
-tap/hold microphone
-  → AudioRecord (16 kHz / mono / PCM16)
-  → ordered PCM tasks on the single ASR executor
-  → PCM16 normalized to float [-1, 1)
-  → Silero probability per 512-sample frame
-  → tested Kotlin endpoint state machine
-  → speech endpoint after configured silence (about 700 ms by default, or stop + flush)
-  → one OfflineStream per completed speech segment
-  → SenseVoice OfflineRecognizer.decode()
-  → commit non-empty segment and continue recording
-```
+The service calls the `AsrEngine` contract from its dedicated executor. `AsrEngines` chooses the installed model and adapter; an adapter owns its own model settings, waveform processing, native streams and endpoint policy. A future offline recognizer can return a preview only when a segment completes and aggregate it on finish; the retained SenseVoice adapter illustrates this. The APK ships only X-ASR.
 
-Silero probability inference is streaming, but SenseVoice is not. The local state machine requires about 256 ms of speech probability, preserves about 224 ms of pre-roll, and closes a segment after the configured silence duration (about 704 ms by default) below the negative threshold. No transcript is emitted until a segment completes; this is pause-delimited incremental recognition rather than word-by-word partial recognition. Each completed segment owns one sherpa offline stream, released in `finally`. If VAD produces no segment, explicit stop falls back to decoding the bounded full recording once. VAD and recognizer live for the IME service lifetime and are explicitly released during destruction.
+The X-ASR adapter uses an online Zipformer stream and `modified_beam_search` with four active paths and one CPU thread. It returns replacement hypotheses (not deltas), which go to the voice panel only. sherpa's endpoint rules detect no speech, trailing blank frames after speech, and the duration limit. On accepted stop the service drains ordered work, pads 800 ms to make the last chunk decodable, marks end of input and reads the final result. Every utterance owns a new `OnlineStream`; cancellation or completion releases it. Hotwords use a verified text vocabulary exported from the pinned SentencePiece model, not the binary protobuf or a Java-side rewrite.
 
-The audio thread only reads PCM and enqueues work. Every VAD and recognizer JNI call is serialized on `fcitx5-sensevoice-asr`. On explicit stop, `finish()` is queued after all PCM tasks and flushes an in-progress VAD segment. Cancel and focus loss instead queue a reset and invalidate the recording generation, so already-decoded background results cannot reach a new input target.
+The captured `(editor session, recording generation)` must match for both preview and final delivery. Restarting or finishing the editor, hiding the input view, manually editing with the panel controls, or cancelling invalidates the target. The final path consumes the generation before editor IPC and calls `commitText` only once for a non-empty result. A successful commit requests `switchToPreviousInputMethod`; no retry or picker pop-up occurs on automatic failure. Manual Back cancels, then offers the picker if switching fails.
 
-## Input-session safety
+## Model lifetime and offline behavior
 
-Recognition captures the current input-session number and recording generation before capture starts. A non-empty segment is committed only if:
+Since 0.2.1, the ASR worker and one initialized recognizer are process-scoped. When Android unbinds and destroys the voice IME, microphone capture stops, the recording stream is discarded, and a settings-matched recognizer stays warm for 10 minutes after detaching. Reattaching cancels eviction and reuses the native model without rereading the assets. A changed configuration or a process restart requires a fresh load. The cache does not keep an IME service, editor, transcript, or microphone alive; Android may reclaim the process earlier.
 
-- the input view is still active;
-- the input-session number is unchanged;
-- the recording generation is unchanged (not cancelled, replaced, or failed);
-- `currentInputConnection` is non-null;
-- `commitText()` returns success.
-
-Otherwise the result is discarded and a reason is logged without logging the transcript.
-
-## Model lifecycle
-
-The first initialization copies the bundled SenseVoice model, tokens, and Silero VAD model into an app-private staging directory, verifies fixed SHA-256 values, renames the staging directory atomically, and marks the installed files read-only. Later initializations verify all files before use. Corrupt, missing, or unverified files cannot reach sherpa-onnx.
-
-Recognition language, inverse text normalization, VAD threshold preset, and endpoint silence are stored in app-private `SharedPreferences`. `onStartInputView()` compares the stored settings with the loaded engine configuration. A change queues a replacement recognizer on the single ASR executor; an initialization generation prevents an older, slower initialization from replacing a newer configuration. The previous native engine is released only after its replacement is ready.
-
-## Offline and privacy properties
-
-- The manifest has no `INTERNET` permission.
-- No runtime downloader or cloud fallback exists.
-- Audio is bounded in memory; it is not written to shared or private storage.
-- Logs contain durations, sample counts, result lengths, and error diagnostics, never raw PCM or complete transcript text.
+The pinned archive and each output file are verified at build time. The SHA-256 descriptor in Kotlin independently verifies on-device files before native loading. Installation uses a private staging directory and a rename after verification; the checked files are read-only. Model pack module name `sensevoice_models` is kept for the existing delivery setup; it contains X-ASR assets for this build. Debug embeds the same files in the APK. The manifest has no `INTERNET` permission and no runtime model download. The transcript and audio are not persisted; hotwords and pause settings use app-private preferences.

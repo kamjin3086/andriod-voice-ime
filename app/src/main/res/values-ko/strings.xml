@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Fcitx5 SenseVoice</string>
+    <string name="app_name">오프라인 음성 입력</string>
     <string name="voice_input">음성 입력</string>
     <string name="settings_title">음성 입력 설정</string>
     <string name="settings_description">변경 사항은 자동 저장되며, 다음에 음성 패널을 열 때 적용됩니다.</string>
@@ -9,7 +9,7 @@
     <string name="ui_theme">外观 / Appearance</string>
     <string name="ui_theme_description">시스템 설정을 따르거나 밝게·어둡게 고정할 수 있습니다</string>
     <string name="ime_section">입력기</string>
-    <string name="ime_enabled">시스템 키보드 설정에서 Fcitx5 SenseVoice가 켜져 있습니다.</string>
+    <string name="ime_enabled">시스템 키보드 설정에서 오프라인 음성 입력이 켜져 있습니다.</string>
     <string name="ime_disabled">아직 켜져 있지 않습니다. 시스템 키보드 설정에서 이 입력기를 켜세요.</string>
     <string name="open_ime_settings">입력기 설정 열기</string>
     <string name="recognition_section">인식</string>
@@ -26,7 +26,7 @@
     <string name="permission_section">마이크</string>
     <string name="permission_granted">마이크 권한이 허용되었습니다. 녹음은 이 기기에서만 처리됩니다.</string>
     <string name="reset_defaults">기본값으로 되돌리기</string>
-    <string name="permission_explanation">Fcitx5 SenseVoice는 기기에서 음성을 수집하려면 마이크 권한이 필요합니다. 녹음은 업로드되지 않습니다.</string>
+    <string name="permission_explanation">오프라인 음성 입력은 기기에서 음성을 수집하려면 마이크 권한이 필요합니다. 녹음은 업로드되지 않습니다.</string>
     <string name="grant_permission">마이크 권한 허용</string>
     <string name="permission_denied">마이크 권한이 없습니다. 입력기로 돌아가 다시 시도하세요.</string>
     <string name="navigate_back">뒤로</string>
@@ -74,4 +74,13 @@
     <string name="open_third_party_notices">제3자 고지 보기</string>
     <string name="open_model_attribution">모델 출처 보기</string>
     <string name="open_onnx_notices">ONNX Runtime 고지 보기</string>
+    <string name="streaming_model_description">X-ASR 480 ms INT8 · 중국어 표준어와 영어가 섞인 발화도 오프라인으로 인식합니다.</string>
+    <string name="hotwords_title">우선 인식 단어</string>
+    <string name="hotwords_description">한 줄에 한 구절씩 입력하세요. 한자, 영문자, 숫자, 공백을 사용할 수 있습니다(최대 32개, 각각 64자). 비워 두면 꺼집니다.</string>
+    <string name="hotwords_placeholder">한 줄에 단어나 구절 하나씩 입력</string>
+    <string name="streaming_silence_description">말을 멈춘 후 이 시간이 지나면 결과를 입력하고 이전 키보드로 돌아갑니다.</string>
+    <string name="status_streaming_hint">말을 멈추거나 중지 버튼을 누르세요</string>
+    <string name="status_editor_not_supported">이 입력란에서는 음성 입력을 사용할 수 없습니다</string>
+    <string name="status_committed">텍스트를 입력했습니다</string>
+    <string name="status_committed_hint">이전 키보드가 나타나지 않으면 뒤로 버튼을 누르세요</string>
 </resources>

@@ -1,23 +1,12 @@
 # Privacy
 
-Fcitx5 SenseVoice performs speech recognition locally on the Android device.
+Offline Voice IME performs speech recognition locally on the Android device.
 
-## Data handled by the app
+- With microphone permission, showing the voice panel for an eligible text field starts capture when the model is ready. Hiding the panel, changing editors or cancelling stops capture. Password fields do not start voice input.
+- Audio is held in bounded memory. The app does not save or upload recordings. Partial results stay in the voice panel and the final result goes only to the active Android `InputConnection`.
+- Optional hotwords are stored in app-private preferences; app backup is disabled. Hotwords are used to bias local decoding, not sent to a third party. Avoid putting secrets in the hotword list.
+- Diagnostic logs record metadata such as durations, sample counts, result lengths and errors, not raw audio or transcripts.
 
-- The app requests microphone access only while the user starts voice input.
-- Audio is held in bounded memory for VAD and recognition. The app does not save or upload recordings.
-- Recognized text is sent only to the currently active Android `InputConnection`, which belongs to the app and field selected by the user.
-- Diagnostic logs contain operational metadata such as durations, sample counts, result lengths, and errors. They do not contain raw PCM or complete transcripts.
+The app has no analytics, advertising, telemetry, accounts, cloud ASR, runtime model downloader, or Android `INTERNET` permission. Destination apps and Android system services operate under their own privacy terms. This document describes only Offline Voice IME.
 
-## Collection and sharing
-
-The app contains no analytics, advertising, telemetry, account system, cloud ASR, or runtime model downloader. It does not request Android's `INTERNET` permission. The project operator therefore does not collect or share personal data through the app.
-
-The destination app, Android system services, keyboard framework, and device vendor operate under their own privacy terms. This document describes only Fcitx5 SenseVoice itself.
-
-Changes that add networking, persistent audio/transcript storage, telemetry, or new sensitive permissions require this document and the implementation to be reviewed before release.
-
-## Contact
-
-- Project home: https://github.com/stormrise/fcitx5-sensevoice
-- Security issues: https://github.com/stormrise/fcitx5-sensevoice/security/advisories/new
+Project home: https://github.com/kamjin3086/andriod-voice-ime

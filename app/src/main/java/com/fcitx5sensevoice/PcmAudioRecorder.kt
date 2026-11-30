@@ -18,7 +18,6 @@ class PcmAudioRecorder(
         private set
 
     private val stopRequested = AtomicBoolean(false)
-    private var worker: Thread? = null
 
     @Volatile
     private var activeRecorder: AudioRecord? = null
@@ -28,7 +27,7 @@ class PcmAudioRecorder(
         if (state !in setOf(AudioRecorderState.IDLE, AudioRecorderState.ERROR)) return
         stopRequested.set(false)
         updateState(AudioRecorderState.STARTING)
-        worker = thread(name = "fcitx5-sensevoice-audio") {
+        thread(name = "fcitx5-sensevoice-audio") {
             record(onAudio)
         }
     }
@@ -36,8 +35,8 @@ class PcmAudioRecorder(
     @Synchronized
     override fun stop() {
         if (state !in setOf(AudioRecorderState.STARTING, AudioRecorderState.RECORDING)) return
-        updateState(AudioRecorderState.STOPPING)
         stopRequested.set(true)
+        updateState(AudioRecorderState.STOPPING)
         runCatching { activeRecorder?.stop() }
     }
 
@@ -49,6 +48,7 @@ class PcmAudioRecorder(
     @SuppressLint("MissingPermission")
     private fun record(onAudio: (ShortArray) -> Unit) {
         var recorder: AudioRecord? = null
+        var failure: Throwable? = null
         try {
             val minBufferBytes = AudioRecord.getMinBufferSize(
                 SAMPLE_RATE,
@@ -72,13 +72,17 @@ class PcmAudioRecorder(
                 throw IOException("AudioRecord initialization failed: ${diagnostics(recorder, minBufferBytes)}")
             }
 
-            recorder.startRecording()
-            if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
-                throw IOException("AudioRecord did not start: ${diagnostics(recorder, minBufferBytes)}")
+            if (!stopRequested.get()) {
+                recorder.startRecording()
+                if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                    throw IOException("AudioRecord did not start: ${diagnostics(recorder, minBufferBytes)}")
+                }
+                synchronized(this) {
+                    if (!stopRequested.get()) updateState(AudioRecorderState.RECORDING)
+                }
             }
-            updateState(AudioRecorderState.RECORDING)
 
-            val buffer = ShortArray(bufferSamples)
+            val buffer = ShortArray(SAMPLES_PER_CHUNK)
             while (!stopRequested.get()) {
                 val read = recorder.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING)
                 when {
@@ -90,20 +94,22 @@ class PcmAudioRecorder(
                 }
             }
         } catch (error: Throwable) {
-            if (!stopRequested.get()) {
-                updateState(AudioRecorderState.ERROR)
-                onError(error)
-                return
-            }
+            if (!stopRequested.get()) failure = error
         } finally {
             activeRecorder = null
             runCatching {
                 if (recorder?.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop()
             }
-            recorder?.release()
-            worker = null
+            runCatching { recorder?.release() }
         }
-        updateState(AudioRecorderState.IDLE)
+        synchronized(this) {
+            if (failure == null || stopRequested.get()) {
+                updateState(AudioRecorderState.IDLE)
+            } else {
+                updateState(AudioRecorderState.ERROR)
+                onError(failure)
+            }
+        }
     }
 
     private fun updateState(newState: AudioRecorderState) {
@@ -118,7 +124,7 @@ class PcmAudioRecorder(
             "recordingState=${recorder?.recordingState ?: "unavailable"}"
 
     private companion object {
-        const val SAMPLE_RATE = 16_000
+        const val SAMPLE_RATE = ASR_SAMPLE_RATE
         const val SAMPLES_PER_CHUNK = SAMPLE_RATE / 10
     }
 }

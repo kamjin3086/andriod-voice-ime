@@ -10,6 +10,9 @@ import com.k2fsa.sherpa.onnx.SileroVadModelConfig
 import com.k2fsa.sherpa.onnx.Vad
 import com.k2fsa.sherpa.onnx.VadModelConfig
 
+// Retained as an offline adapter/reference. Its model is not bundled with the X-ASR APK.
+internal data class SenseVoiceModelAssets(val model: String, val tokens: String, val vad: String)
+
 internal class SenseVoiceEngine(
     private val model: SenseVoiceModelAssets,
     private val settings: AsrSettings,
@@ -19,6 +22,7 @@ internal class SenseVoiceEngine(
     private var vad: Vad? = null
     private var segmenter: SileroVadSegmenter? = null
     private var vadSegmentCount = 0
+    private val transcript = ArrayList<String>()
 
     @Synchronized
     override fun init() {
@@ -74,19 +78,22 @@ internal class SenseVoiceEngine(
     override fun reset() {
         audio.reset()
         vadSegmentCount = 0
+        transcript.clear()
         vad?.reset()
         segmenter?.reset()
     }
 
     @Synchronized
-    override fun acceptAudio(samples: ShortArray): List<String> {
+    override fun acceptAudio(samples: ShortArray): AsrUpdate {
         audio.append(samples)
-        return decodeSegments(checkNotNull(segmenter) { "Silero VAD segmenter is not initialized" }.accept(samples))
+        val results = decodeSegments(checkNotNull(segmenter) { "Silero VAD segmenter is not initialized" }.accept(samples))
+        if (results.isEmpty()) return AsrUpdate()
+        transcript.addAll(results)
+        return AsrUpdate(preview = transcript.joinToString(" "))
     }
 
     @Synchronized
-    override fun finish(): List<String> {
-        val activeVad = checkNotNull(vad) { "Silero VAD is not initialized" }
+    override fun finish(): String {
         val activeSegmenter = checkNotNull(segmenter) { "Silero VAD segmenter is not initialized" }
         return try {
             val results = decodeSegments(activeSegmenter.flush())
@@ -99,15 +106,12 @@ internal class SenseVoiceEngine(
             )
             if (shouldDecodeFullRecording(vadSegmentCount, samples.size)) {
                 Log.w(TAG, "VAD_FALLBACK samples=${samples.size}")
-                decode(samples.toNormalizedFloatArray())?.let(::listOf).orEmpty()
+                decode(samples.toNormalizedFloatArray()).orEmpty()
             } else {
-                results
+                (transcript + results).joinToString(" ")
             }
         } finally {
-            audio.reset()
-            vadSegmentCount = 0
-            activeVad.reset()
-            activeSegmenter.reset()
+            reset()
         }
     }
 
@@ -160,6 +164,7 @@ internal class SenseVoiceEngine(
     override fun release() {
         audio.reset()
         vadSegmentCount = 0
+        transcript.clear()
         segmenter = null
         vad?.release()
         vad = null

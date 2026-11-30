@@ -30,9 +30,9 @@
     </string-array>
 
     <string-array name="endpoint_silence_labels">
-        <item>0.5 s</item>
-        <item>0.7 s (default)</item>
         <item>1.0 s</item>
-        <item>1.5 s</item>
+        <item>1.5 s (default)</item>
+        <item>2.0 s</item>
+        <item>3.0 s</item>
     </string-array>
 </resources>

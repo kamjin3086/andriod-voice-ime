@@ -1,0 +1,16 @@
+feature,area,priority,original,clone,notes
+FR-001 Standard voice IME with unmodified Fcitx5,Android integration,must,yes,yes,Android 14 x86_64 uses original Fcitx5 0.1.3 voice button and system subtype switch
+FR-002 Dedicated PCM capture and in-panel stop/hold,Voice capture,must,yes,partial,Real AudioRecord with emulator mic passed automatic start and both pause and manual-stop paths; hold still needs phone coverage
+FR-003 Offline recognition and text insertion,Recognition,must,yes,yes,Packaged model JNI replay and Fcitx5/editor emulator journey; now one final commit instead of multiple segments
+FR-004 Invalidate stale speech callbacks,Input safety,must,yes,partial,Generation unit tests and Back after partial passed; focus/background during finalization still pending
+FR-005 Back to previous IME,Android integration,must,yes,partial,Manual and automatic previous-IME path passed with Fcitx5 in emulator; no-history picker needs device walkthrough
+FR-006 Theme/locale and legal/setup UI,Settings,should,yes,partial,Locale/legal unit suite and lint passed; no all-locale runtime walkthrough
+FR-006 Manual SenseVoice language/ITN/VAD controls,Settings,should,yes,skip,Replaced with bilingual model and applicable hotword/pause controls; legacy adapter retained but weights not shipped
+FR-007 Backspace repeat and enter/editor action,Android integration,could,yes,partial,Existing implementations retained with cancel-before-edit; actual editing controls not rerun
+FR-008 Verify packaged and installed local models,Model,must,yes,yes,Checksum unit tests; arm64 archive verification; emulator staged install and JNI replay
+NFR-001 Fully offline and no audio persistence,Privacy,must,yes,yes,No INTERNET in final APK; successful Fcitx5 journey in emulator airplane mode with synthetic audio
+NEW-001 Auto-start on panel activation and live preview,Voice capture,must,no,yes,Original Fcitx5 button then Android AudioRecord and panel preview observed in emulator
+NEW-002 Exactly one final commit then automatically return,Android integration,must,no,yes,Emulator search field contained the expected fixture exactly once; current IME became Fcitx5
+NEW-003 Local bilingual hotword bias,Recognition,must,no,yes,Natively tested with/without hotwords; host synthetic bias experiment increased exact term hits
+NEW-004 Test-ready signed arm64 bundle in one APK,Packaging,must,no,yes,APK signature ABI and embedded model verified; not installed on physical hardware here
+NEW-005 Real-device mixed-speech quality and latency target,Verification,must,no,no,Phone and representative real-speech corpus were not available; thermal/power/PSS/repeated sessions not yet measured

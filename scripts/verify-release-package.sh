@@ -41,7 +41,8 @@ for asset in \
     base/assets/legal/privacy_policy.txt \
     base/assets/legal/third_party_notices.txt \
     base/assets/legal/model_attribution.txt \
-    base/assets/legal/onnxruntime_third_party_notices.txt
+    base/assets/legal/onnxruntime_third_party_notices.txt \
+    base/assets/legal/apache_2_0.txt
 do
     if ! unzip -l "$aab" | awk '{print $4}' | grep -qx "$asset"; then
         printf 'ERROR: Missing bundled asset: %s\n' "$asset" >&2
@@ -50,16 +51,15 @@ do
 done
 
 if unzip -l "$aab" | awk '{print $4}' | grep -q '^base/assets/models/'; then
-    printf '%s\n' "ERROR: SenseVoice models must live in the asset pack, not the base module." >&2
+    printf '%s\n' "ERROR: ASR models must live in the asset pack, not the base module." >&2
     exit 1
 fi
 
-printf '\n%s\n' "SenseVoice asset pack:"
+printf '\n%s\n' "X-ASR asset pack:"
 unzip -l "$aab" | awk '/sensevoice_models\/assets\// {print $4}' | sort
-for asset in \
-    sensevoice_models/assets/models/sensevoice/model.int8.onnx \
-    sensevoice_models/assets/models/sensevoice/tokens.txt \
-    sensevoice_models/assets/models/sensevoice/silero_vad.onnx
+model=sensevoice_models/assets/models/xasr-480ms-2026-06-05
+for asset in "$model/encoder.int8.onnx" "$model/decoder.onnx" "$model/joiner.int8.onnx" \
+    "$model/tokens.txt" "$model/bpe.vocab"
 do
     if ! unzip -l "$aab" | awk '{print $4}' | grep -qx "$asset"; then
         printf 'ERROR: Missing asset pack file: %s\n' "$asset" >&2

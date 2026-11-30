@@ -2,91 +2,55 @@
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-cache="$root/local-deps"
-downloads="$cache/downloads"
-extract="$cache/sensevoice-2025-09-09"
-archive="$downloads/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09.tar.bz2"
-vad="$downloads/silero_vad.onnx"
-model_source="$extract/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09"
-model_target="$root/sensevoice_models/src/main/assets/models/sensevoice"
-legacy_app_models="$root/app/src/main/assets/models"
-
-model_url="https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09.tar.bz2"
-vad_url="https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx"
-
-archive_sha256="7305f7905bfcf77fa0b39388a313f3da35c68d971661a65475b56fb2162c8e63"
-model_sha256="12ca1a2ae7ecf3e0019ef2822307ee0b5cadc9196569e379b4c4026f8205276d"
-tokens_sha256="f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc"
-vad_sha256="9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"
-
-sha256() {
-    shasum -a 256 "$1" | awk '{print $1}'
-}
+name=sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05
+cache="$root/local-deps/downloads"
+archive="$cache/$name.tar.bz2"
+asset_root="$root/sensevoice_models/src/main/assets/models"
+target="$asset_root/xasr-480ms-2026-06-05"
+url="https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/$name.tar.bz2"
+archive_sha256=fa5f63d618e5a01526e275a358bb7772e403f84808a4769fba52cffd8160bf74
 
 verify() {
-    expected=$1
-    file=$2
-    actual=$(sha256 "$file")
-    if [ "$actual" != "$expected" ]; then
-        printf 'SHA-256 mismatch for %s\nexpected: %s\nactual:   %s\n' "$file" "$expected" "$actual" >&2
+    actual=$(shasum -a 256 "$2" | awk '{print $1}')
+    if [ "$actual" != "$1" ]; then
+        printf 'SHA-256 mismatch: %s\n' "$2" >&2
         exit 1
     fi
 }
 
-download() {
-    url=$1
-    destination=$2
-    expected=$3
-    if [ -f "$destination" ]; then
-        verify "$expected" "$destination"
-        return
+mkdir -p "$cache" "$asset_root"
+if [ ! -f "$archive" ]; then
+    curl --fail --location --retry 3 --output "$archive.part" "$url"
+    verify "$archive_sha256" "$archive.part"
+    mv "$archive.part" "$archive"
+else
+    verify "$archive_sha256" "$archive"
+fi
+
+workdir=$(mktemp -d "$cache/xasr.XXXXXXXX")
+trap 'rm -rf "$workdir"' EXIT
+# Only package inference files, not upstream test recordings or Python code.
+tar -xjf "$archive" -C "$workdir" \
+    "$name/encoder.int8.onnx" "$name/decoder.onnx" "$name/joiner.int8.onnx" "$name/tokens.txt" "$name/bpe.model"
+source="$workdir/$name"
+verify 908596dcc137a73b95be908ca55e88caa1b3dbbe8027c171615f4b0609c5eb1e "$source/encoder.int8.onnx"
+verify a1cbc9eac2d5e3fb6617a218c67ad6daaa7f4e0fd225f08b2c22ab0413c8c257 "$source/decoder.onnx"
+verify aedb7fa697b2ab43f20499826fff7c997eea7d67db77be97769aeeeb726e63b3 "$source/joiner.int8.onnx"
+verify b818a60878b9aae978cbb8ad594acbd403d76d1af2e31ef4197c84e2dbdba27c "$source/tokens.txt"
+verify f87a38025a5fdd1e4e9591f6a44bb81295097ce0b80df6f4ab9f44e52c64ca5f "$source/bpe.model"
+"${PYTHON:-python3}" "$root/scripts/export-xasr-vocab.py" "$source/bpe.model" "$source/bpe.vocab"
+verify 4bd5e99eff7234648615bf1403906745a5d5699e486bd07c495c149e77c1cac0 "$source/bpe.vocab"
+
+# Avoid accidentally bundling old local assets when upgrading the reference checkout.
+for legacy in "$asset_root/sensevoice" "$root/app/src/main/assets/models/sensevoice"; do
+    if [ -e "$legacy" ]; then
+        printf 'Move legacy model out of the asset tree: %s\n' "$legacy" >&2
+        exit 1
     fi
-    partial="$destination.part"
-    curl --fail --location --retry 3 --continue-at - --output "$partial" "$url"
-    verify "$expected" "$partial"
-    mv "$partial" "$destination"
-}
-
-mkdir -p "$downloads" "$extract" "$model_target"
-
-legacy_vad="$model_target/silero_vad_v5.onnx"
-if [ -f "$legacy_vad" ]; then
-    mv "$legacy_vad" "$downloads/silero_vad_v5.onnx"
-fi
-
-legacy_aar="$root/app/libs/sherpa-onnx-1.13.6.aar"
-if [ -f "$legacy_aar" ]; then
-    unlink "$legacy_aar"
-fi
-
-download "$model_url" "$archive" "$archive_sha256"
-download "$vad_url" "$vad" "$vad_sha256"
-
-if [ ! -f "$model_source/model.int8.onnx" ]; then
-    tar -xjf "$archive" -C "$extract"
-fi
-
-verify "$model_sha256" "$model_source/model.int8.onnx"
-verify "$tokens_sha256" "$model_source/tokens.txt"
-
-cp "$model_source/model.int8.onnx" "$model_target/model.int8.onnx"
-cp "$model_source/tokens.txt" "$model_target/tokens.txt"
-cp "$vad" "$model_target/silero_vad.onnx"
-if [ -f "$model_source/LICENSE" ]; then
-    cp "$model_source/LICENSE" "$model_target/LICENSE"
-elif [ -f "$model_target/LICENSE" ]; then
-    unlink "$model_target/LICENSE"
-fi
-
-verify "$model_sha256" "$model_target/model.int8.onnx"
-verify "$tokens_sha256" "$model_target/tokens.txt"
-verify "$vad_sha256" "$model_target/silero_vad.onnx"
-
-if [ -d "$legacy_app_models" ]; then
-    rm -rf "$legacy_app_models"
-fi
-
-printf '%s\n' "Prepared fixed local ASR dependencies:"
-printf '  SenseVoice model: %s\n' "$model_target/model.int8.onnx"
-printf '  SenseVoice tokens: %s\n' "$model_target/tokens.txt"
-printf '  Silero VAD model: %s\n' "$model_target/silero_vad.onnx"
+done
+mkdir -p "$target"
+cp "$source/encoder.int8.onnx" "$source/decoder.onnx" "$source/joiner.int8.onnx" \
+    "$source/tokens.txt" "$source/bpe.vocab" "$target/"
+# Older local rebuilds packed the incompatible protobuf; sherpa needs the text export.
+rm -f "$target/bpe.model"
+printf 'Prepared pinned X-ASR assets in %s\n' "$target"

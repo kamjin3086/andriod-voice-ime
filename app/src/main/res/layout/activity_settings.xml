@@ -185,96 +185,43 @@
                 android:text="@string/recognition_section" />
 
             <TextView
+                style="@style/SettingsItemDescription"
+                android:text="@string/streaming_model_description" />
+
+            <TextView
                 style="@style/SettingsItemTitle"
-                android:text="@string/recognition_language" />
+                android:labelFor="@id/hotwords"
+                android:text="@string/hotwords_title" />
 
             <TextView
                 style="@style/SettingsItemDescription"
-                android:text="@string/recognition_language_description" />
+                android:text="@string/hotwords_description" />
+
+            <EditText
+                android:id="@+id/hotwords"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="top|start"
+                android:hint="@string/hotwords_placeholder"
+                android:imeOptions="flagNoPersonalizedLearning"
+                android:importantForAutofill="no"
+                android:inputType="textMultiLine|textNoSuggestions"
+                android:maxLength="1024"
+                android:maxLines="5"
+                android:minLines="3" />
+
+            <TextView
+                style="@style/SettingsItemTitle"
+                android:layout_marginTop="16dp"
+                android:text="@string/endpoint_silence" />
+
+            <TextView
+                style="@style/SettingsItemDescription"
+                android:text="@string/streaming_silence_description" />
 
             <Spinner
-                android:id="@+id/recognition_language"
+                android:id="@+id/endpoint_silence"
                 style="@style/SettingsSpinner" />
-
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/use_itn"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
-                android:minHeight="48dp"
-                android:text="@string/use_itn"
-                android:textColor="@color/voice_text_primary"
-                android:textSize="16sp" />
-
-            <TextView
-                style="@style/SettingsItemDescription"
-                android:text="@string/use_itn_description" />
-        </LinearLayout>
-
-        <LinearLayout style="@style/SettingsCard">
-
-            <LinearLayout
-                android:id="@+id/advanced_toggle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="?android:attr/selectableItemBackground"
-                android:gravity="center_vertical"
-                android:minHeight="48dp"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:fontFamily="sans-medium"
-                    android:text="@string/advanced_section"
-                    android:textColor="@color/voice_text_primary"
-                    android:textSize="16sp" />
-
-                <ImageView
-                    android:id="@+id/advanced_chevron"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:contentDescription="@null"
-                    android:src="@drawable/ic_expand_more" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/advanced_content"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:visibility="gone">
-
-                <TextView
-                    style="@style/SettingsSectionTitle.First"
-                    android:text="@string/vad_section" />
-
-                <TextView
-                    style="@style/SettingsItemTitle"
-                    android:text="@string/vad_sensitivity" />
-
-                <TextView
-                    style="@style/SettingsItemDescription"
-                    android:text="@string/vad_sensitivity_description" />
-
-                <Spinner
-                    android:id="@+id/vad_sensitivity"
-                    style="@style/SettingsSpinner" />
-
-                <TextView
-                    style="@style/SettingsItemTitle"
-                    android:layout_marginTop="20dp"
-                    android:text="@string/endpoint_silence" />
-
-                <TextView
-                    style="@style/SettingsItemDescription"
-                    android:text="@string/endpoint_silence_description" />
-
-                <Spinner
-                    android:id="@+id/endpoint_silence"
-                    style="@style/SettingsSpinner" />
-            </LinearLayout>
         </LinearLayout>
 
         <Button

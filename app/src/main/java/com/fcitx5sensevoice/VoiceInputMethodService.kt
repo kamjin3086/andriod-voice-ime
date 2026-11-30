@@ -11,6 +11,8 @@ import android.content.pm.PackageManager
 import android.inputmethodservice.InputMethodService
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.text.InputType
 import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
@@ -24,14 +26,13 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.ImageButton
 import androidx.core.content.ContextCompat
 import android.widget.TextView
-import java.util.concurrent.Executors
-import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 class VoiceInputMethodService : InputMethodService() {
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val asrExecutor = Executors.newSingleThreadExecutor { task ->
-        Thread(task, "fcitx5-sensevoice-asr")
-    }
+    private val asrOwner = Any()
+    private val asrExecutor = ProcessAsr.executor
     private lateinit var statusView: TextView
     private lateinit var voiceWaveView: VoiceWaveView
     private lateinit var microphoneButton: ImageButton
@@ -42,20 +43,22 @@ class VoiceInputMethodService : InputMethodService() {
     private var sheenAnimator: ObjectAnimator? = null
     private var recordingStartedAtMs = 0L
     private var capturedSamples = 0
-    private var recognizedSegments = 0
-    private var committedSegments = 0
     private var recordingSessionActive = false
-    private var recognizeWhenStopped = false
+    private var recordingTarget: RecognitionTarget? = null
     private var recordingCancelled = false
+    private var holdToTalk = false
+    private var autoStartPending = false
+    private var preview = ""
+    private val recordingTimeout = Runnable { recorder.stop() }
     private var asrInitializing = false
     private var asrReady = false
     private var asrInitError: String? = null
-    private var loadedAsrSettings: AsrSettings? = null
+    private var loadedAsrSettings: StreamingAsrSettings? = null
     private var loadedUiLanguage: UiLanguage? = null
     private var loadedNightMode = -1
-    private var asrInitializationGeneration = 0L
+    @Volatile private var asrInitializationGeneration = 0L
     private var inputSession = 0L
-    private var recordingGeneration = 0L
+    @Volatile private var recordingGeneration = 0L
     private var inputViewActive = false
     private var voiceState = VoiceState.IDLE
     private var microphonePressed = false
@@ -65,7 +68,7 @@ class VoiceInputMethodService : InputMethodService() {
 
     private val longPressRunnable = Runnable {
         if (microphonePressed && recorder.state in setOf(AudioRecorderState.IDLE, AudioRecorderState.ERROR)) {
-            if (beginRecording()) {
+            if (beginRecording(hold = true)) {
                 longPressTriggered = true
                 Log.i(TAG, "MIC_GESTURE mode=hold action=start")
                 microphoneButton.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
@@ -112,14 +115,31 @@ class VoiceInputMethodService : InputMethodService() {
 
     override fun onCreateInputView(): View = inflateInputView()
 
-    override fun onStartInputView(info: android.view.inputmethod.EditorInfo?, restarting: Boolean) {
+    override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
+        super.onStartInput(attribute, restarting)
+        inputSession++
+        if (inputViewActive) invalidateCapture()
+    }
+
+    override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         refreshInputViewIfUiChanged()
-        inputSession++
+        if (!inputViewActive) autoStartPending = true
         inputViewActive = true
         reloadAsrIfSettingsChanged()
-        if (::statusView.isInitialized && recorder.state == AudioRecorderState.IDLE && !recordingSessionActive) {
-            renderIdleState()
+        if (!recordingSessionActive && recordingTarget == null) renderIdleState()
+        maybeAutoStart()
+    }
+
+    private fun maybeAutoStart() {
+        if (!inputViewActive || !autoStartPending) return
+        if (!hasMicrophonePermission() || !isVoiceAllowed(currentInputEditorInfo)) {
+            autoStartPending = false
+            return
+        }
+        if (asrReady && !recordingSessionActive && currentInputConnection != null) {
+            autoStartPending = false
+            beginRecording()
         }
     }
 
@@ -168,24 +188,40 @@ class VoiceInputMethodService : InputMethodService() {
     override fun onFinishInputView(finishingInput: Boolean) {
         inputViewActive = false
         inputSession++
-        recordingGeneration++
-        recognizeWhenStopped = false
-        recordingCancelled = false
+        invalidateCapture()
         stopDeleteRepeat()
         stopSheen()
-        recorder.stop()
-        resetAsr()
         super.onFinishInputView(finishingInput)
+    }
+
+    override fun onFinishInput() {
+        inputViewActive = false
+        inputSession++
+        invalidateCapture()
+        super.onFinishInput()
+    }
+
+    private fun invalidateCapture() {
+        autoStartPending = false
+        recordingCancelled = false
+        mainHandler.removeCallbacks(recordingTimeout)
+        mainHandler.removeCallbacks(longPressRunnable)
+        if (recordingTarget != null) {
+            recordingTarget = null
+            recordingGeneration++
+            resetAsr()
+        }
+        preview = ""
+        if (::hintView.isInitialized) hintView.text = ""
+        recorder.stop()
     }
 
     override fun onDestroy() {
         destroyed = true
         recorder.release()
-        asrExecutor.execute {
-            asrEngine?.release()
-            asrEngine = null
-        }
-        asrExecutor.shutdown()
+        asrEngine = null
+        val owner = asrOwner
+        asrExecutor.execute { ProcessAsr.detach(owner) }
         mainHandler.removeCallbacksAndMessages(null)
         Log.i(TAG, "IME_DESTROYED")
         super.onDestroy()
@@ -205,17 +241,20 @@ class VoiceInputMethodService : InputMethodService() {
         }
     }
 
-    private fun beginRecording(): Boolean {
-        if (!asrReady) {
-            if (!asrInitializing) initializeAsr()
-            return false
-        }
+    private fun beginRecording(hold: Boolean = false): Boolean {
+        if (!inputViewActive || !isVoiceAllowed(currentInputEditorInfo) || currentInputConnection == null) return false
+        if (recordingSessionActive || recordingTarget != null) return false
         if (!hasMicrophonePermission()) {
             openPermissionActivity()
             return false
         }
+        if (!asrReady) {
+            if (!hold) autoStartPending = true
+            if (!asrInitializing) initializeAsr()
+            return false
+        }
         if (recorder.state !in setOf(AudioRecorderState.IDLE, AudioRecorderState.ERROR)) return false
-        startRecording()
+        startRecording(hold)
         return true
     }
 
@@ -292,11 +331,20 @@ class VoiceInputMethodService : InputMethodService() {
     }
 
     private fun deletePreviousCharacter() {
+        abortBeforeEditing()
         sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+    }
+
+    private fun abortBeforeEditing() {
+        if (recordingTarget != null || autoStartPending) {
+            invalidateCapture()
+            renderIdleState()
+        }
     }
 
     // Runs the field's own action (Send, Go, Search, Done) when it has one; otherwise inserts a new line.
     private fun sendEnterOrEditorAction() {
+        abortBeforeEditing()
         val options = currentInputEditorInfo?.imeOptions ?: 0
         val action = options and EditorInfo.IME_MASK_ACTION
         val actionAvailable = action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED
@@ -307,70 +355,99 @@ class VoiceInputMethodService : InputMethodService() {
         }
     }
 
-    private fun returnToPreviousInputMethod() {
-        val previous = switchToPreviousInputMethod()
-        if (!previous) {
+    private fun returnToPreviousInputMethod(manual: Boolean = true) {
+        if (manual) {
+            invalidateCapture()
+            renderIdleState()
+        }
+        val previous = runCatching { switchToPreviousInputMethod() }.getOrDefault(false)
+        if (!previous && manual) {
             getSystemService(InputMethodManager::class.java).showInputMethodPicker()
         }
-        Log.i(TAG, "IME_SWITCH_BACK previous=$previous pickerFallback=${!previous}")
+        Log.i(TAG, "IME_SWITCH_BACK previous=$previous pickerFallback=${!previous && manual}")
     }
 
-    private fun startRecording() {
+    private fun startRecording(hold: Boolean) {
         val engine = asrEngine ?: return
-        val recognitionInputSession = inputSession
-        val generation = ++recordingGeneration
-        asrExecutor.execute { engine.reset() }
+        val target = RecognitionTarget(inputSession, ++recordingGeneration)
+        recordingTarget = target
+        val pendingChunks = AtomicInteger()
+        val queueOverflowed = AtomicBoolean(false)
+        var endpointReached = false // ASR worker only
+        executeAsr { engine.reset() }
         capturedSamples = 0
-        recognizedSegments = 0
-        committedSegments = 0
+        preview = ""
+        holdToTalk = hold
         recordingSessionActive = true
-        recognizeWhenStopped = true
         recordingCancelled = false
-        recordingStartedAtMs = System.currentTimeMillis()
-        Log.i(TAG, "RECORD_START sampleRate=$SAMPLE_RATE channel=mono encoding=pcm16")
+        recordingStartedAtMs = SystemClock.elapsedRealtime()
+        mainHandler.postDelayed(recordingTimeout, MAX_RECORDING_MS)
+        Log.i(TAG, "RECORD_START sampleRate=$ASR_SAMPLE_RATE channel=mono encoding=pcm16")
         recorder.start { samples ->
+            if (target.recording != recordingGeneration || destroyed || queueOverflowed.get()) return@start
             capturedSamples += samples.size
+            if (pendingChunks.incrementAndGet() > MAX_PENDING_CHUNKS) {
+                // Fail the utterance instead of dropping speech or growing the queue indefinitely.
+                queueOverflowed.set(true)
+                pendingChunks.decrementAndGet()
+                onAsrFailure(IllegalStateException("Audio processing fell behind"), target.recording)
+                return@start
+            }
             executeAsr {
                 try {
-                    engine.acceptAudio(samples).forEach { text ->
-                        postToMain { commitSegment(text, recognitionInputSession, generation) }
+                    if (target.recording != recordingGeneration || endpointReached) return@executeAsr
+                    val update = engine.acceptAudio(samples)
+                    endpointReached = update.endpoint && !hold
+                    if (update.preview != null || endpointReached) postToMain {
+                        if (!target.isCurrent(inputViewActive, inputSession, recordingGeneration)) return@postToMain
+                        update.preview?.let {
+                            if (preview.isEmpty() && it.isNotEmpty()) {
+                                Log.i(TAG, "ASR_FIRST_PARTIAL elapsedMs=${SystemClock.elapsedRealtime() - recordingStartedAtMs}")
+                            }
+                            preview = it
+                            if (voiceState == VoiceState.RECORDING) showListeningPreview()
+                        }
+                        if (update.endpoint && !holdToTalk) recorder.stop()
                     }
-                } catch (error: Throwable) {
-                    onAsrFailure(error, generation)
+                } catch (error: Exception) {
+                    onAsrFailure(error, target.recording)
+                } finally {
+                    pendingChunks.decrementAndGet()
                 }
             }
             val audioLevels = pcmAudioLevels(samples)
             postToMain {
-                if (inputViewActive && recorder.state == AudioRecorderState.RECORDING && viewsInitialized()) {
-                    voiceWaveView.setAudioLevels(audioLevels)
-                }
+                if (target.isCurrent(inputViewActive, inputSession, recordingGeneration) &&
+                    voiceState == VoiceState.RECORDING && viewsInitialized()
+                ) voiceWaveView.setAudioLevels(audioLevels)
             }
         }
+    }
+
+    private fun showListeningPreview() {
+        val listeningHint = if (holdToTalk) R.string.status_listening_hint else R.string.status_streaming_hint
+        hintView.text = if (preview.isEmpty()) text(listeningHint) else preview.previewTail()
     }
 
     private fun onRecorderStateChanged(state: AudioRecorderState) {
         if (!::statusView.isInitialized) return
         when (state) {
             AudioRecorderState.IDLE -> {
-                if (recordingSessionActive) {
-                    recordingSessionActive = false
-                    val elapsedMs = (System.currentTimeMillis() - recordingStartedAtMs).coerceAtLeast(0L)
-                    Log.i(TAG, "RECORD_STOP durationMs=$elapsedMs samples=$capturedSamples")
-                    if (recognizeWhenStopped) {
-                        recognizeWhenStopped = false
-                        finishRecognition()
-                    } else {
-                        resetAsr()
-                        if (recordingCancelled) {
-                            recordingCancelled = false
-                            renderCancelledState()
-                        } else {
-                            renderIdleState()
-                        }
+                if (!recordingSessionActive) return
+                recordingSessionActive = false
+                mainHandler.removeCallbacks(recordingTimeout)
+                val elapsedMs = SystemClock.elapsedRealtime() - recordingStartedAtMs
+                Log.i(TAG, "RECORD_STOP durationMs=$elapsedMs samples=$capturedSamples")
+                val target = recordingTarget
+                when {
+                    target != null -> finishRecognition(target)
+                    recordingCancelled -> {
+                        recordingCancelled = false
+                        renderCancelledState()
                     }
-                } else {
-                    renderIdleState()
+                    voiceState != VoiceState.ERROR -> renderIdleState()
                 }
+                maybeAutoStart()
             }
 
             AudioRecorderState.STARTING -> {
@@ -381,7 +458,8 @@ class VoiceInputMethodService : InputMethodService() {
 
             AudioRecorderState.RECORDING -> {
                 voiceState = VoiceState.RECORDING
-                showStatus(text(R.string.status_listening), text(R.string.status_listening_hint))
+                showStatus(text(R.string.status_listening))
+                showListeningPreview()
                 setMicrophoneAppearance(recording = true, enabled = true)
             }
 
@@ -399,6 +477,11 @@ class VoiceInputMethodService : InputMethodService() {
         if (!viewsInitialized()) return
         voiceState = VoiceState.IDLE
         when {
+            inputViewActive && !isVoiceAllowed(currentInputEditorInfo) -> {
+                showStatus(text(R.string.status_editor_not_supported))
+                setMicrophoneAppearance(recording = false, enabled = false)
+            }
+
             asrInitializing -> {
                 showStatus(
                     text(R.string.status_model_initializing),
@@ -430,12 +513,14 @@ class VoiceInputMethodService : InputMethodService() {
     }
 
     private fun showRecorderError(error: Throwable) {
+        val hadTarget = recordingTarget != null
         recordingSessionActive = false
-        recognizeWhenStopped = false
-        recordingCancelled = false
-        recordingGeneration++
-        resetAsr()
+        invalidateCapture()
         Log.e(TAG, "RECORD_FAILED", error)
+        if (!inputViewActive || !hadTarget) {
+            if (voiceState != VoiceState.ERROR) renderIdleState()
+            return
+        }
         if (::statusView.isInitialized) {
             voiceState = VoiceState.ERROR
             showStatus(
@@ -448,11 +533,9 @@ class VoiceInputMethodService : InputMethodService() {
 
     private fun cancelRecording() {
         if (!voiceState.canCancelRecording) return
-        recognizeWhenStopped = false
+        invalidateCapture()
         recordingCancelled = true
-        recordingGeneration++
         Log.i(TAG, "RECORD_CANCEL")
-        recorder.stop()
     }
 
     private fun renderCancelledState() {
@@ -463,11 +546,11 @@ class VoiceInputMethodService : InputMethodService() {
     }
 
     private fun reloadAsrIfSettingsChanged() {
-        val settings = AppSettings(this).load()
+        val settings = AppSettings(this).loadStreamingAsr()
         if (settings != loadedAsrSettings) initializeAsr(settings)
     }
 
-    private fun initializeAsr(settings: AsrSettings = AppSettings(this).load()) {
+    private fun initializeAsr(settings: StreamingAsrSettings = AppSettings(this).loadStreamingAsr()) {
         val generation = ++asrInitializationGeneration
         loadedAsrSettings = settings
         asrInitializing = true
@@ -476,21 +559,21 @@ class VoiceInputMethodService : InputMethodService() {
         if (::statusView.isInitialized) renderIdleState()
         asrExecutor.execute {
             try {
-                val modelManager = ModelManager(this)
-                val engine = SenseVoiceEngine(modelManager.installFromAssets(), settings)
-                engine.init()
-                if (destroyed || generation != asrInitializationGeneration) {
-                    engine.release()
-                    return@execute
+                if (destroyed || generation != asrInitializationGeneration) return@execute
+                asrEngine = null
+                val startedAt = SystemClock.elapsedRealtime()
+                val acquisition = ProcessAsr.acquire(asrOwner, settings) {
+                    AsrEngines.create(applicationContext, settings)
                 }
-                val previousEngine = asrEngine
-                asrEngine = engine
-                previousEngine?.release()
+                if (destroyed || generation != asrInitializationGeneration) return@execute
+                asrEngine = acquisition.engine
+                Log.i(TAG, "MODEL_READY reused=${acquisition.reused} elapsedMs=${SystemClock.elapsedRealtime() - startedAt}")
                 postToMain {
                     if (generation != asrInitializationGeneration) return@postToMain
                     asrInitializing = false
                     asrReady = true
                     renderIdleState()
+                    maybeAutoStart()
                 }
             } catch (error: Throwable) {
                 Log.e(TAG, "MODEL_INIT_FAILED", error)
@@ -505,79 +588,53 @@ class VoiceInputMethodService : InputMethodService() {
         }
     }
 
-    private fun finishRecognition() {
-        val engine = asrEngine
-        if (engine == null) {
-            voiceState = VoiceState.ERROR
-            showStatus(text(R.string.status_asr_unavailable), text(R.string.status_asr_unavailable_hint))
-            setMicrophoneAppearance(recording = false, enabled = true)
-            Log.e(TAG, "ASR_FAILED reason=engine_unavailable")
-            return
-        }
+    private fun finishRecognition(target: RecognitionTarget) {
+        if (!target.isCurrent(inputViewActive, inputSession, recordingGeneration)) return
+        val engine = asrEngine ?: return onAsrFailure(IllegalStateException("Engine not ready"), target.recording)
         voiceState = VoiceState.PROCESSING
-        showStatus(text(R.string.status_processing), busy = true)
+        showStatus(text(R.string.status_processing), preview.previewTail(), busy = preview.isEmpty())
         setMicrophoneAppearance(recording = false, enabled = false)
-        val recognitionInputSession = inputSession
-        val generation = recordingGeneration
-        asrExecutor.execute {
+        executeAsr {
+            if (target.recording != recordingGeneration) return@executeAsr
             try {
-                val results = engine.finish()
-                postToMain {
-                    if (generation != recordingGeneration) return@postToMain
-                    results.forEach { text -> commitSegment(text, recognitionInputSession, generation) }
-                    if (recognizedSegments == 0) {
-                        voiceState = VoiceState.RESULT
-                        showStatus(text(R.string.status_empty_result), text(R.string.status_empty_result_hint))
-                    } else if (committedSegments == recognizedSegments) {
-                        renderIdleState()
-                    }
-                    setMicrophoneAppearance(recording = false, enabled = true)
-                }
-            } catch (error: Throwable) {
-                onAsrFailure(error, generation)
+                val result = engine.finish()
+                postToMain { deliverFinal(target, result) }
+            } catch (error: Exception) {
+                onAsrFailure(error, target.recording)
             }
         }
     }
 
-    private fun commitSegment(text: String, recognitionInputSession: Long, generation: Long) {
-        if (generation != recordingGeneration) {
-            Log.w(TAG, "COMMIT_FAILED reason=recording_changed textLength=${text.length}")
+    private fun deliverFinal(target: RecognitionTarget, result: String) {
+        if (!target.isCurrent(inputViewActive, inputSession, recordingGeneration)) return
+        // Consume the transaction before invoking editor IPC: no retry or duplicate final insertion.
+        recordingTarget = null
+        recordingGeneration++
+        preview = ""
+        voiceState = VoiceState.RESULT
+        setMicrophoneAppearance(recording = false, enabled = true)
+        if (result.isBlank()) {
+            showStatus(text(R.string.status_empty_result), text(R.string.status_empty_result_hint))
             return
         }
-        recognizedSegments++
-        if (!inputViewActive || recognitionInputSession != inputSession) {
-            Log.w(TAG, "COMMIT_FAILED reason=input_session_changed textLength=${text.length}")
+        val committed = isVoiceAllowed(currentInputEditorInfo) && runCatching {
+            currentInputConnection?.commitText(result, 1) == true
+        }.getOrDefault(false)
+        if (!committed) {
+            Log.w(TAG, "COMMIT_FAILED reason=editor_unavailable_or_rejected textLength=${result.length}")
             showStatus(text(R.string.status_result_not_committed), text(R.string.status_result_not_committed_hint))
             return
         }
-
-        val inputConnection = currentInputConnection
-        if (inputConnection == null) {
-            Log.w(TAG, "COMMIT_FAILED reason=no_input_connection textLength=${text.length}")
-            showStatus(text(R.string.status_result_not_committed), text(R.string.status_result_not_committed_hint))
-            return
-        }
-
-        val committed = runCatching { inputConnection.commitText(text, 1) }
-            .onFailure { Log.e(TAG, "COMMIT_FAILED reason=exception textLength=${text.length}", it) }
-            .getOrDefault(false)
-        if (committed) {
-            committedSegments++
-            Log.i(TAG, "COMMIT_SUCCESS textLength=${text.length}")
-        } else {
-            Log.w(TAG, "COMMIT_FAILED reason=rejected textLength=${text.length}")
-            showStatus(text(R.string.status_result_not_committed), text(R.string.status_result_not_committed_hint))
-        }
+        Log.i(TAG, "COMMIT_SUCCESS textLength=${result.length}")
+        showStatus(text(R.string.status_committed), text(R.string.status_committed_hint))
+        returnToPreviousInputMethod(manual = false)
     }
 
     private fun onAsrFailure(error: Throwable, generation: Long) {
-        Log.e(TAG, "ASR_FAILED", error)
         postToMain {
             if (generation != recordingGeneration) return@postToMain
-            recognizeWhenStopped = false
-            recordingGeneration++
-            recorder.stop()
-            resetAsr()
+            Log.e(TAG, "ASR_FAILED", error)
+            invalidateCapture()
             voiceState = VoiceState.ERROR
             showStatus(
                 text(R.string.status_asr_failed),
@@ -594,10 +651,8 @@ class VoiceInputMethodService : InputMethodService() {
 
     private fun executeAsr(action: () -> Unit) {
         if (destroyed) return
-        try {
-            asrExecutor.execute(action)
-        } catch (error: RejectedExecutionException) {
-            if (!destroyed) throw error
+        asrExecutor.execute {
+            if (!destroyed && ProcessAsr.isOwnedBy(asrOwner)) action()
         }
     }
 
@@ -689,8 +744,25 @@ class VoiceInputMethodService : InputMethodService() {
 
     private companion object {
         const val TAG = "FCITX5-SENSEVOICE"
-        const val SAMPLE_RATE = 16_000
+        const val MAX_PENDING_CHUNKS = 12
+        const val MAX_RECORDING_MS = 30_000L
         const val DELETE_REPEAT_INTERVAL_MS = 100L
         const val SHEEN_DURATION_MS = 1400L
+    }
+}
+
+internal fun isVoiceAllowed(info: EditorInfo?): Boolean =
+    info != null && isVoiceAllowedForInputType(info.inputType)
+
+internal fun isVoiceAllowedForInputType(inputType: Int): Boolean {
+    val variation = inputType and InputType.TYPE_MASK_VARIATION
+    return when (inputType and InputType.TYPE_MASK_CLASS) {
+        InputType.TYPE_CLASS_TEXT -> variation !in setOf(
+            InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+        )
+        InputType.TYPE_CLASS_NUMBER -> variation != InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        else -> true
     }
 }

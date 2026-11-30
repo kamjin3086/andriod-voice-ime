@@ -103,31 +103,22 @@ internal class AppSettings(context: Context) {
         preferences.edit().putString(KEY_UI_THEME, theme.code).commit()
     }
 
-    fun load(): AsrSettings = AsrSettings.fromStoredValues(
-        languageCode = preferences.getString(KEY_LANGUAGE, RecognitionLanguage.AUTO.code),
-        useInverseTextNormalization = preferences.getBoolean(KEY_USE_ITN, true),
-        vadThreshold = preferences.getFloat(KEY_VAD_THRESHOLD, AsrSettings.DEFAULT_VAD_THRESHOLD),
-        vadMinSilenceSeconds = preferences.getFloat(
-            KEY_VAD_MIN_SILENCE_SECONDS,
-            AsrSettings.DEFAULT_VAD_MIN_SILENCE_SECONDS,
-        ),
+    fun loadStreamingAsr(): StreamingAsrSettings = StreamingAsrSettings.fromStored(
+        preferences.getString(KEY_HOTWORDS, ""),
+        preferences.getFloat(KEY_STREAMING_SILENCE, StreamingAsrSettings.DEFAULT_SILENCE_SECONDS),
     )
 
-    fun save(settings: AsrSettings) {
+    fun saveStreamingAsr(settings: StreamingAsrSettings) {
         preferences.edit()
-            .putString(KEY_LANGUAGE, settings.language.code)
-            .putBoolean(KEY_USE_ITN, settings.useInverseTextNormalization)
-            .putFloat(KEY_VAD_THRESHOLD, settings.vadThreshold)
-            .putFloat(KEY_VAD_MIN_SILENCE_SECONDS, settings.vadMinSilenceSeconds)
+            .putString(KEY_HOTWORDS, settings.hotwords.joinToString("\n"))
+            .putFloat(KEY_STREAMING_SILENCE, settings.silenceSeconds)
             .apply()
     }
 
     private companion object {
         const val PREFERENCES_NAME = "voice_settings"
         const val KEY_UI_THEME = "ui_theme"
-        const val KEY_LANGUAGE = "recognition_language"
-        const val KEY_USE_ITN = "use_inverse_text_normalization"
-        const val KEY_VAD_THRESHOLD = "vad_threshold"
-        const val KEY_VAD_MIN_SILENCE_SECONDS = "vad_min_silence_seconds"
+        const val KEY_HOTWORDS = "xasr_hotwords"
+        const val KEY_STREAMING_SILENCE = "xasr_endpoint_silence"
     }
 }

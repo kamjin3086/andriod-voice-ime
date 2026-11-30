@@ -1,22 +1,12 @@
-SenseVoice Model Attribution
+X-ASR-zh-en Model Attribution
 
-This app bundles the following pinned local ASR artifacts:
+- Model: X-ASR-zh-en, streaming Zipformer transducer, 480 ms, punctuation + casing, INT8 (encoder/joiner).
+- Authors and participating institutions: the X-ASR project contributors, Shanghai Jiao Tong University, Shanghai Innovation Institute, Fudan University, and Huazhong University of Science and Technology.
+- Source: https://github.com/Gilgamesh-J/X-ASR/tree/838297cd47fed858e6cf72eaf5a52f948a3edd73
+- Model card and weight license: https://huggingface.co/GilgameshWind/X-ASR-zh-en (Apache-2.0)
+- Official conversion: https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05.tar.bz2
+- Archive SHA-256: fa5f63d618e5a01526e275a358bb7772e403f84808a4769fba52cffd8160bf74
+- The app packages the three ONNX files and tokens unchanged. The original SentencePiece vocabulary is exported to a token/score text file for the sherpa-onnx preprocessor.
+- See apache_2_0.txt for the Apache License 2.0.
 
-SenseVoice-derived model (INT8)
-- Archive: sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09.tar.bz2
-- Conversion date: 2025-09-09
-- Source model: ASLP-lab/WSYue-ASR/sensevoice_small_yue
-- Source page: https://huggingface.co/ASLP-lab/WSYue-ASR
-- License: Apache-2.0 (per the source model card)
-- Note: This is a Cantonese fine-tune of the SenseVoice architecture, not the original FunAudioLLM SenseVoiceSmall checkpoint.
-
-Pinned SHA-256 checksums
-- model.int8.onnx: 12ca1a2ae7ecf3e0019ef2822307ee0b5cadc9196569e379b4c4026f8205276d
-- tokens.txt: f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc
-- silero_vad.onnx: 9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6
-
-Silero VAD
-- Artifact: silero_vad.onnx
-- Upstream: https://github.com/snakers4/silero-vad
-- License: MIT
-- Copyright (c) 2020-present Silero Team
+SenseVoice and Silero VAD weights are not bundled in this build.

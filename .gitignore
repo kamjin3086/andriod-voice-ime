@@ -4,6 +4,8 @@
 build/
 **/build/
 local.properties
+.venv/
+__pycache__/
 captures/
 .externalNativeBuild/
 .cxx/
@@ -11,6 +13,7 @@ captures/
 .DS_Store
 
 # Release binaries and signing material stay on the local machine only.
+artifacts/
 # Copy keystore.properties.example -> keystore.properties and run scripts/create-upload-keystore.sh
 *.apk
 *.aab

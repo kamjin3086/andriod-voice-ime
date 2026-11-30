@@ -4,7 +4,10 @@ plugins {
     id("com.android.application")
 }
 
-val keystorePropertiesFile = rootProject.file("keystore.properties")
+val standaloneApk = providers.gradleProperty("standaloneApk").map(String::toBoolean).getOrElse(false)
+val keystorePropertiesFile = rootProject.file(
+    providers.environmentVariable("VOICE_IME_SIGNING_PROPERTIES").getOrElse("keystore.properties"),
+)
 val keystoreProperties = Properties()
 if (keystorePropertiesFile.exists()) {
     keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
@@ -18,18 +21,24 @@ android {
         applicationId = "com.fcitx5sensevoice"
         minSdk = 28
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.1.7"
+        versionCode = 11
+        versionName = "0.2.2"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {
-            abiFilters += "arm64-v8a"
+            // x86_64 is opt-in for Android emulator verification, not the shipped device APK.
+            abiFilters += providers.gradleProperty("voiceImeAbi").getOrElse("arm64-v8a")
         }
     }
 
-    sourceSets.named("debug") {
-        assets.directories.add(rootProject.file("sensevoice_models/src/main/assets").path)
+    val modelsDir = rootProject.file("sensevoice_models/src/main/assets").path
+    sourceSets.named("debug") { assets.directories.add(modelsDir) }
+    if (standaloneApk) {
+        // GitHub sideloads do not get Google Play's install-time asset pack.
+        sourceSets.named("release") { assets.directories.add(modelsDir) }
+    } else {
+        assetPacks += listOf(":sensevoice_models")
     }
-    assetPacks += listOf(":sensevoice_models")
 
     signingConfigs {
         if (keystorePropertiesFile.exists()) {
@@ -78,4 +87,5 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.1")
     implementation("com.google.android.material:material:1.14.0")
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test:runner:1.7.0")
 }

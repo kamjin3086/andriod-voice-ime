@@ -39,6 +39,7 @@ class LegalAssetsTest {
             "app/src/main/assets/legal/third_party_notices.txt",
             "app/src/main/assets/legal/model_attribution.txt",
             "app/src/main/assets/legal/onnxruntime_third_party_notices.txt",
+            "app/src/main/assets/legal/apache_2_0.txt",
         )
     }
 }

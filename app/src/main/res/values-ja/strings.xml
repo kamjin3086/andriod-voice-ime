@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Fcitx5 SenseVoice</string>
+    <string name="app_name">オフライン音声入力</string>
     <string name="voice_input">音声入力</string>
     <string name="settings_title">音声入力の設定</string>
     <string name="settings_description">変更は自動保存され、次に音声パネルを開いたときに反映されます。</string>
@@ -9,7 +9,7 @@
     <string name="ui_theme">外观 / Appearance</string>
     <string name="ui_theme_description">システムのテーマに従うか、ライト・ダークを固定します</string>
     <string name="ime_section">入力方法</string>
-    <string name="ime_enabled">Fcitx5 SenseVoice はシステムのキーボード設定で有効です。</string>
+    <string name="ime_enabled">オフライン音声入力はシステムのキーボード設定で有効です。</string>
     <string name="ime_disabled">まだ有効になっていません。システムのキーボード設定でオンにしてください。</string>
     <string name="open_ime_settings">入力方法の設定を開く</string>
     <string name="recognition_section">認識</string>
@@ -26,7 +26,7 @@
     <string name="permission_section">マイク</string>
     <string name="permission_granted">マイクへのアクセスが許可されています。録音はこの端末内でのみ処理されます。</string>
     <string name="reset_defaults">デフォルトに戻す</string>
-    <string name="permission_explanation">Fcitx5 SenseVoice は端末上で音声を取得するため、マイク権限が必要です。録音はアップロードされません。</string>
+    <string name="permission_explanation">オフライン音声入力は端末上で音声を取得するため、マイク権限が必要です。録音はアップロードされません。</string>
     <string name="grant_permission">マイクへのアクセスを許可</string>
     <string name="permission_denied">マイク権限がありません。入力方法に戻って再試行してください。</string>
     <string name="navigate_back">戻る</string>
@@ -74,4 +74,13 @@
     <string name="open_third_party_notices">サードパーティの通知を見る</string>
     <string name="open_model_attribution">モデルの帰属を見る</string>
     <string name="open_onnx_notices">ONNX Runtime の通知を見る</string>
+    <string name="streaming_model_description">X-ASR 480 ms INT8 · 中国語（普通話）と英語の混在に対応するオフライン認識。</string>
+    <string name="hotwords_title">優先語句</string>
+    <string name="hotwords_description">1 行に 1 語句。漢字・英数字・空白を使用できます（最大 32 件、各 64 文字）。空欄で無効になります。</string>
+    <string name="hotwords_placeholder">1 行に 1 語句を入力</string>
+    <string name="streaming_silence_description">発話後の無音がこの時間に達すると、結果を入力して元のキーボードに戻ります。</string>
+    <string name="status_streaming_hint">話すのをやめるか、停止をタップして終了</string>
+    <string name="status_editor_not_supported">この欄では音声入力を使えません</string>
+    <string name="status_committed">入力しました</string>
+    <string name="status_committed_hint">元のキーボードに戻らない場合は「戻る」をタップ</string>
 </resources>

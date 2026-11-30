@@ -34,12 +34,18 @@ jobs:
           cache-provider: basic
 
       - name: Prepare pinned local ASR inputs
-        run: ./scripts/prepare-local-asr.sh
+        run: |
+          python3 -m venv "$RUNNER_TEMP/asr-tools"
+          "$RUNNER_TEMP/asr-tools/bin/pip" install sentencepiece==0.2.1
+          PYTHON="$RUNNER_TEMP/asr-tools/bin/python" ./scripts/prepare-local-asr.sh
 
       - name: Prepare legal assets
         run: ./scripts/prepare-legal-assets.sh
 
       - name: Test, lint, and assemble
         run: ./gradlew --no-daemon test lintDebug assembleDebug assembleRelease
+
+      - name: Build standalone release layout (unsigned)
+        run: ./gradlew --no-daemon -PstandaloneApk=true :app:assembleRelease
 
       # APK upload is intentionally omitted. See docs/release-checklist.md.
