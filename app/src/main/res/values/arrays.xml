@@ -35,4 +35,13 @@
         <item>2.0 s</item>
         <item>3.0 s</item>
     </string-array>
+
+    <string-array name="model_residency_labels">
+        <item>Resident (never released, default)</item>
+        <item>1 hour after the panel closes</item>
+        <item>15 minutes after the panel closes</item>
+        <item>5 minutes after the panel closes</item>
+        <item>1 minute after the panel closes</item>
+        <item>As soon as the panel closes</item>
+    </string-array>
 </resources>

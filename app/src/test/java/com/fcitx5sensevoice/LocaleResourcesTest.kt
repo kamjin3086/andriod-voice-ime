@@ -73,6 +73,15 @@ class LocaleResourcesTest {
         }
     }
 
+    @Test
+    fun modelResidencyOptionsMatchTheEnumOrder() {
+        val labels = arrayItems(
+            projectRoot().resolve("app/src/main/res/values/arrays.xml"),
+            "model_residency_labels",
+        )
+        assertEquals(ModelResidency.entries.size, labels.size)
+    }
+
     private fun stringNames(file: Path): List<String> =
         Regex("""<string name="([^"]+)"""").findAll(readText(file)).map { it.groupValues[1] }.toList()
 

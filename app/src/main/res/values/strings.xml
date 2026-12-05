@@ -3,7 +3,7 @@
     <string name="app_name">Offline Voice IME</string>
     <string name="voice_input">Voice input</string>
     <string name="settings_title">Voice input settings</string>
-    <string name="settings_description">Changes are saved automatically and take effect the next time you open the voice panel.</string>
+    <string name="settings_description">Changes are saved automatically. Recognition options apply the next time you open the voice panel; model residency applies right away.</string>
     <string name="ui_language">界面语言 / Language</string>
     <string name="ui_language_description">Language for the settings page and voice panel, independent of recognition language</string>
     <string name="ui_theme">外观 / Appearance</string>
@@ -23,6 +23,8 @@
     <string name="vad_sensitivity_description">Higher sensitivity picks up quieter speech, but also more background noise</string>
     <string name="endpoint_silence">Pause to commit</string>
     <string name="endpoint_silence_description">After this much silence, the current phrase is recognized and inserted</string>
+    <string name="model_residency">Model residency</string>
+    <string name="model_residency_description">How long the speech model stays in memory after the voice panel closes. Resident never releases it, so the next recording is ready at once; the timed options free the memory once the panel has been closed for a while.</string>
     <string name="permission_section">Microphone</string>
     <string name="permission_granted">Microphone access granted. Audio stays on this device.</string>
     <string name="reset_defaults">Reset to defaults</string>

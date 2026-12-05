@@ -26,6 +26,7 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var uiThemeSpinner: Spinner
     private lateinit var hotwordsField: EditText
     private lateinit var endpointSilenceSpinner: Spinner
+    private lateinit var modelResidencySpinner: Spinner
     private lateinit var imeStatus: TextView
     private lateinit var permissionStatus: TextView
     private lateinit var permissionAction: Button
@@ -44,8 +45,11 @@ class SettingsActivity : AppCompatActivity() {
         bindViews()
         populateSpinners()
         showSettings(settingsStore.loadStreamingAsr())
+        showModelResidency(settingsStore.loadModelResidency())
         findViewById<Button>(R.id.reset_defaults).setOnClickListener {
             showSettings(StreamingAsrSettings())
+            applyModelResidency(ModelResidency.DEFAULT)
+            showModelResidency(ModelResidency.DEFAULT)
             applyUiPreferences(UiLanguage.SYSTEM, UiTheme.SYSTEM)
         }
         permissionAction.setOnClickListener { requestMicrophonePermission() }
@@ -78,6 +82,7 @@ class SettingsActivity : AppCompatActivity() {
         uiThemeSpinner = findViewById(R.id.ui_theme)
         hotwordsField = findViewById(R.id.hotwords)
         endpointSilenceSpinner = findViewById(R.id.endpoint_silence)
+        modelResidencySpinner = findViewById(R.id.model_residency)
         imeStatus = findViewById(R.id.ime_status)
         permissionStatus = findViewById(R.id.permission_status)
         permissionAction = findViewById(R.id.grant_permission)
@@ -89,6 +94,7 @@ class SettingsActivity : AppCompatActivity() {
         uiLanguageSpinner.setEntries(R.array.ui_language_labels)
         uiThemeSpinner.setEntries(R.array.ui_theme_labels)
         endpointSilenceSpinner.setEntries(R.array.endpoint_silence_labels)
+        modelResidencySpinner.setEntries(R.array.model_residency_labels)
         uiLanguageSpinner.setSelection(UiLanguage.entries.indexOf(currentUiLanguage(this)))
         uiThemeSpinner.setSelection(UiTheme.entries.indexOf(settingsStore.loadUiTheme()))
         uiLanguageSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
@@ -111,6 +117,13 @@ class SettingsActivity : AppCompatActivity() {
 
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
+        modelResidencySpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                applyModelResidency(ModelResidency.entries.getOrElse(position) { ModelResidency.DEFAULT })
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
     }
 
     private fun Spinner.setEntries(arrayResource: Int) {
@@ -128,11 +141,21 @@ class SettingsActivity : AppCompatActivity() {
         endpointSilenceSpinner.setSelection(StreamingAsrSettings.SILENCE_CHOICES.indexOf(settings.silenceSeconds))
     }
 
+    private fun showModelResidency(residency: ModelResidency) {
+        modelResidencySpinner.setSelection(ModelResidency.entries.indexOf(residency))
+    }
+
     private fun readSettings(): StreamingAsrSettings = StreamingAsrSettings.fromStored(
         hotwordsField.text.toString(),
         StreamingAsrSettings.SILENCE_CHOICES.getOrNull(endpointSilenceSpinner.selectedItemPosition)
             ?: StreamingAsrSettings.DEFAULT_SILENCE_SECONDS,
     )
+
+    // Residency is a lifecycle switch, so it is persisted and applied the moment it is chosen.
+    private fun applyModelResidency(residency: ModelResidency) {
+        settingsStore.saveModelResidency(residency)
+        ProcessAsr.configure(residency)
+    }
 
     // AppCompat recreates the activity itself when either the locales or the night mode change.
     private fun applyUiPreferences(language: UiLanguage, theme: UiTheme) {

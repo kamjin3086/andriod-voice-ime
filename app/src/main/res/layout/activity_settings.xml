@@ -222,6 +222,19 @@
             <Spinner
                 android:id="@+id/endpoint_silence"
                 style="@style/SettingsSpinner" />
+
+            <TextView
+                style="@style/SettingsItemTitle"
+                android:layout_marginTop="16dp"
+                android:text="@string/model_residency" />
+
+            <TextView
+                style="@style/SettingsItemDescription"
+                android:text="@string/model_residency_description" />
+
+            <Spinner
+                android:id="@+id/model_residency"
+                style="@style/SettingsSpinner" />
         </LinearLayout>
 
         <Button

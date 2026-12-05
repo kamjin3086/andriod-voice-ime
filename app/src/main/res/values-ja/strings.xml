@@ -3,7 +3,7 @@
     <string name="app_name">オフライン音声入力</string>
     <string name="voice_input">音声入力</string>
     <string name="settings_title">音声入力の設定</string>
-    <string name="settings_description">変更は自動保存され、次に音声パネルを開いたときに反映されます。</string>
+    <string name="settings_description">変更は自動保存されます。認識設定は次に音声パネルを開いたとき、モデル常駐はすぐに反映されます。</string>
     <string name="ui_language">界面语言 / Language</string>
     <string name="ui_language_description">設定画面と音声パネルの表示言語です。認識言語とは別に選べます</string>
     <string name="ui_theme">外观 / Appearance</string>
@@ -23,6 +23,8 @@
     <string name="vad_sensitivity_description">感度を上げると小さな声も拾いますが、周囲の騒音も入りやすくなります</string>
     <string name="endpoint_silence">区切りの無音時間</string>
     <string name="endpoint_silence_description">この時間だけ無音が続くと、現在の発話を認識して入力します</string>
+    <string name="model_residency">モデル常駐</string>
+    <string name="model_residency_description">音声パネルを閉じた後、認識モデルをメモリに保持する時間です。常駐は自動的に解放しないため、次もすぐに認識できます。短く設定するとパネルを閉じた後にメモリを解放し、開き直すときは再読み込みが必要です。</string>
     <string name="permission_section">マイク</string>
     <string name="permission_granted">マイクへのアクセスが許可されています。録音はこの端末内でのみ処理されます。</string>
     <string name="reset_defaults">デフォルトに戻す</string>

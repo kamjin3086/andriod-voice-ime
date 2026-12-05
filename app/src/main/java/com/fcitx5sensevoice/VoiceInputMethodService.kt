@@ -54,6 +54,7 @@ class VoiceInputMethodService : InputMethodService() {
     private var asrReady = false
     private var asrInitError: String? = null
     private var loadedAsrSettings: StreamingAsrSettings? = null
+    @Volatile private var loadedModelGeneration = -1L
     private var loadedUiLanguage: UiLanguage? = null
     private var loadedNightMode = -1
     @Volatile private var asrInitializationGeneration = 0L
@@ -110,6 +111,7 @@ class VoiceInputMethodService : InputMethodService() {
         super.onCreate()
         window?.window?.configureDisplayCutout()
         Log.i(TAG, "IME_CREATED")
+        ProcessAsr.configure(AppSettings(this).loadModelResidency())
         initializeAsr()
     }
 
@@ -126,6 +128,7 @@ class VoiceInputMethodService : InputMethodService() {
         refreshInputViewIfUiChanged()
         if (!inputViewActive) autoStartPending = true
         inputViewActive = true
+        ProcessAsr.activate(asrOwner)
         reloadAsrIfSettingsChanged()
         if (!recordingSessionActive && recordingTarget == null) renderIdleState()
         maybeAutoStart()
@@ -191,6 +194,7 @@ class VoiceInputMethodService : InputMethodService() {
         invalidateCapture()
         stopDeleteRepeat()
         stopSheen()
+        ProcessAsr.idle(asrOwner)
         super.onFinishInputView(finishingInput)
     }
 
@@ -198,6 +202,7 @@ class VoiceInputMethodService : InputMethodService() {
         inputViewActive = false
         inputSession++
         invalidateCapture()
+        ProcessAsr.idle(asrOwner)
         super.onFinishInput()
     }
 
@@ -220,8 +225,7 @@ class VoiceInputMethodService : InputMethodService() {
         destroyed = true
         recorder.release()
         asrEngine = null
-        val owner = asrOwner
-        asrExecutor.execute { ProcessAsr.detach(owner) }
+        ProcessAsr.detach(asrOwner)
         mainHandler.removeCallbacksAndMessages(null)
         Log.i(TAG, "IME_DESTROYED")
         super.onDestroy()
@@ -248,7 +252,7 @@ class VoiceInputMethodService : InputMethodService() {
             openPermissionActivity()
             return false
         }
-        if (!asrReady) {
+        if (!asrReady || asrModelIsStale()) {
             if (!hold) autoStartPending = true
             if (!asrInitializing) initializeAsr()
             return false
@@ -546,9 +550,16 @@ class VoiceInputMethodService : InputMethodService() {
     }
 
     private fun reloadAsrIfSettingsChanged() {
-        val settings = AppSettings(this).loadStreamingAsr()
-        if (settings != loadedAsrSettings) initializeAsr(settings)
+        val store = AppSettings(this)
+        ProcessAsr.configure(store.loadModelResidency())
+        val settings = store.loadStreamingAsr()
+        if (settings != loadedAsrSettings || asrModelIsStale()) initializeAsr(settings)
     }
+
+    // A timed residency can release the model while the panel is closed, so the handle this service
+    // holds is only valid for the generation it was acquired in.
+    private fun asrModelIsStale(): Boolean =
+        asrReady && ProcessAsr.modelGeneration != loadedModelGeneration
 
     private fun initializeAsr(settings: StreamingAsrSettings = AppSettings(this).loadStreamingAsr()) {
         val generation = ++asrInitializationGeneration
@@ -567,6 +578,7 @@ class VoiceInputMethodService : InputMethodService() {
                 }
                 if (destroyed || generation != asrInitializationGeneration) return@execute
                 asrEngine = acquisition.engine
+                loadedModelGeneration = ProcessAsr.modelGeneration
                 Log.i(TAG, "MODEL_READY reused=${acquisition.reused} elapsedMs=${SystemClock.elapsedRealtime() - startedAt}")
                 postToMain {
                     if (generation != asrInitializationGeneration) return@postToMain
@@ -652,7 +664,9 @@ class VoiceInputMethodService : InputMethodService() {
     private fun executeAsr(action: () -> Unit) {
         if (destroyed) return
         asrExecutor.execute {
-            if (!destroyed && ProcessAsr.isOwnedBy(asrOwner)) action()
+            if (!destroyed && ProcessAsr.isOwnedBy(asrOwner) && ProcessAsr.modelGeneration == loadedModelGeneration) {
+                action()
+            }
         }
     }
 

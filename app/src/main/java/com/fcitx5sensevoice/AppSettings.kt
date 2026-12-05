@@ -103,6 +103,13 @@ internal class AppSettings(context: Context) {
         preferences.edit().putString(KEY_UI_THEME, theme.code).commit()
     }
 
+    fun loadModelResidency(): ModelResidency =
+        ModelResidency.fromCode(preferences.getString(KEY_MODEL_RESIDENCY, ModelResidency.DEFAULT.code))
+
+    fun saveModelResidency(residency: ModelResidency) {
+        preferences.edit().putString(KEY_MODEL_RESIDENCY, residency.code).apply()
+    }
+
     fun loadStreamingAsr(): StreamingAsrSettings = StreamingAsrSettings.fromStored(
         preferences.getString(KEY_HOTWORDS, ""),
         preferences.getFloat(KEY_STREAMING_SILENCE, StreamingAsrSettings.DEFAULT_SILENCE_SECONDS),
@@ -118,6 +125,7 @@ internal class AppSettings(context: Context) {
     private companion object {
         const val PREFERENCES_NAME = "voice_settings"
         const val KEY_UI_THEME = "ui_theme"
+        const val KEY_MODEL_RESIDENCY = "model_residency"
         const val KEY_HOTWORDS = "xasr_hotwords"
         const val KEY_STREAMING_SILENCE = "xasr_endpoint_silence"
     }

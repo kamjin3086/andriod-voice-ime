@@ -39,3 +39,9 @@
 热词空白框改为提示「每行输入一个词或短语」。native recognizer 改为进程级单实例，服务退出后主动丢弃 stream 并开始 10 分钟空闲计时。重进且识别配置不变时复用模型；旧服务的排队任务和解绑不得影响新会话。本功能没有前台服务、保活权限或后台录音。Android 杀进程、超时或配置变更时重新加载。
 
 同一 Android 14 x86_64 AVD，安装后强停一次冷启动；由原版 Fcitx5 语音按钮启动，点面板返回并等待 `IME_DESTROYED`，再打开三次。比较 `IME_CREATED` 到 `RECORD_START`（发起采音，不包含按钮切换/UI 和硬件采音启动时间）：**0.2.0 再次打开 3039 / 3101 / 3111 ms；0.2.1 为 23 / 18 / 19 ms**，均记录 `MODEL_READY reused=true`。0.2.1 这轮冷启 4617 ms，冷加载未被消除。35 JVM 测试、Lint、Android JNI 回放、arm64 APK 签名和对齐通过。手机实际耗时与驻留情况仍需验收。
+
+## 2026-12-05：模型常驻可配置
+
+设置页「识别」卡片新增「模型常驻」下拉，默认常驻：收起语音面板后模型一直留在内存，不自动释放也不自动退出，重开面板直接复用。可改选收起面板后 60 / 15 / 5 / 1 分钟释放，或立即释放。选定即生效：`SettingsActivity` 写设置后直接调用 `ProcessAsr.configure()`，面板隐藏（`onFinishInputView` / `onFinishInput`）与服务销毁走同一条释放决策，0.2.1 的 10 分钟常量删除。空闲窗口内重开面板取消释放；真正释放会推进 `ProcessAsr.modelGeneration`，服务发现代次不符就重新加载，迟到的音频和 `finish()` 不会打到已释放的 native recognizer（`executeAsr` 一并校验代次）。仍然没有前台服务、保活权限或后台录音，Android 在内存紧张时依旧可以回收进程。
+
+**验证（本机 JVM，未上手机）。** `./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug` 成功：41 个 JVM 测试通过（新增 6 个：常驻/空闲释放/代次行为 3 个、`ProcessAsrResidencyTest` 用真实 worker 驱动计时释放与常驻保留 2 个、下拉档位与枚举顺序一致性守卫 1 个），Lint 无错误（警告数未增加），debug 包可编。本机没有下载模型资源，该 debug 包不含模型，只证明代码与资源可编译；`IME_DESTROYED` 后的实际驻留时长、`dumpsys meminfo` 内存回落与重新加载耗时仍需按手测清单在 arm64 真机验收。

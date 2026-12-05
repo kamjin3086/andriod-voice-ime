@@ -35,4 +35,13 @@
         <item>2.0 秒</item>
         <item>3.0 秒</item>
     </string-array>
+
+    <string-array name="model_residency_labels">
+        <item>常駐（自動で解放しない・デフォルト）</item>
+        <item>パネルを閉じた 1 時間後に解放</item>
+        <item>パネルを閉じた 15 分後に解放</item>
+        <item>パネルを閉じた 5 分後に解放</item>
+        <item>パネルを閉じた 1 分後に解放</item>
+        <item>パネルを閉じた 즉시解放</item>
+    </string-array>
 </resources>

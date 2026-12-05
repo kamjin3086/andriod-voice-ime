@@ -14,6 +14,7 @@ Use a test device and a non-sensitive multiline text app. Note the OS build, pho
 | Silence / grant / retry | Silence reaches an empty-result hint with no editor write; grant microphone permission from app settings, then retry. |
 | Previous IME unavailable | A successful insertion is not repeated. Manual Back shows the system picker if Android history cannot switch. |
 | Repeatability | Try 20 consecutive sessions with and without hotwords. Observe errors, crashes or substantial PSS growth. |
+| Model residency | With the default Resident option, hide the panel, wait a few minutes, reopen: `MODEL_READY reused=true` with no reload and no new PSS climb. Switch to a shorter tier in Settings (effective without restarting), hide the panel past the window, then reopen: the panel shows loading and `dumpsys meminfo` shows the memory returned. Verify the same with the panel closed while the setting is changed from the app's Settings screen. |
 
 For latency, time switch→Listening, utterance start→first visible partial, stop/last voiced frame→editor insertion and insertion→keyboard return. Use the same prerecorded fixtures/reading procedure for baseline and rebuild; mark warm/cold, collect logs with `adb logcat -s FCITX5-SENSEVOICE`, and use `adb shell dumpsys meminfo com.fcitx5sensevoice` for PSS. Do not log contents or record private dictation. Logs include `ASR_FIRST_PARTIAL`, `COMMIT_SUCCESS` and `IME_SWITCH_BACK`.
 

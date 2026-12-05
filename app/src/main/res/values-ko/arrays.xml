@@ -35,4 +35,13 @@
         <item>2.0초</item>
         <item>3.0초</item>
     </string-array>
+
+    <string-array name="model_residency_labels">
+        <item>상주(자동 해제 없음, 기본값)</item>
+        <item>패널을 닫은 1시간 후 해제</item>
+        <item>패널을 닫은 15분 후 해제</item>
+        <item>패널을 닫은 5분 후 해제</item>
+        <item>패널을 닫은 1분 후 해제</item>
+        <item>패널을 닫자마자 해제</item>
+    </string-array>
 </resources>

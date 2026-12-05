@@ -12,6 +12,7 @@ Download the signed, standalone `OfflineVoiceIME-*-arm64.apk` from [GitHub Relea
 - In Fcitx5's Virtual Keyboard settings, enable **Show voice input button** and select the new IME as **Preferred voice input**.
 - Tap Fcitx5's mic, wait for **Listening**, then speak. The voice panel previews text without changing the editor. Pause or tap Stop to insert the result once. Android is then asked to return to the previous IME. The panel's Back button also offers the system picker if there is no previous IME.
 - Optional hotwords are one phrase per line and stay on your device. They bias decoding, not text replacement. Empty speech or a failed insertion stays in the panel for retry.
+- **Model residency** defaults to Resident: after the voice panel closes the recognizer stays loaded and is not released on its own, so the next recording is ready at once. Pick a timed option (as short as releasing the moment the panel closes) to give the memory back when you stop using the panel; the next opening reloads the model. The change applies immediately, without restarting anything.
 
 ## Build a sideloadable test APK
 

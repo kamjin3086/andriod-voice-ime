@@ -3,7 +3,7 @@
     <string name="app_name">离线语音输入法</string>
     <string name="voice_input">语音输入</string>
     <string name="settings_title">语音输入设置</string>
-    <string name="settings_description">设置会自动保存，并在下次打开语音输入面板时生效。</string>
+    <string name="settings_description">设置会自动保存。识别项在下次打开语音输入面板时生效，模型常驻立即生效。</string>
     <string name="ui_language">界面语言 / Language</string>
     <string name="ui_language_description">设置页和语音面板的显示语言，可与识别语言分开选择 · Display language</string>
     <string name="ui_theme">外观 / Appearance</string>
@@ -23,6 +23,8 @@
     <string name="vad_sensitivity_description">越灵敏越容易捕获轻声，也更容易受到环境噪音影响</string>
     <string name="endpoint_silence">停顿结束时长</string>
     <string name="endpoint_silence_description">持续静音达到该时长后识别并输入当前语音片段</string>
+    <string name="model_residency">模型常驻</string>
+    <string name="model_residency_description">收起语音面板后，识别模型在内存中保留多久。常驻不会自动释放，下次开口立即可识别；选择较短的档位会在面板收起一段时间后释放内存，重新打开面板时需要重新加载。</string>
     <string name="permission_section">麦克风</string>
     <string name="permission_granted">已授予麦克风权限，录音只在设备本地处理。</string>
     <string name="reset_defaults">恢复默认设置</string>

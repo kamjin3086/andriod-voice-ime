@@ -67,6 +67,49 @@ class ResidentAsrModelTest {
         assertFalse(cache.acquire(first, settings) { TestEngine() }.reused)
     }
 
+    @Test
+    fun hidingThePanelDiscardsStreamStateButKeepsWeights() {
+        val engine = TestEngine()
+        cache.acquire(first, settings) { engine }
+        assertTrue(cache.markIdle(first))
+        assertEquals(1, engine.resets)
+        assertTrue(cache.markIdle(first))
+        assertEquals(1, engine.resets)
+        assertEquals(0, engine.releases)
+        assertTrue(cache.isIdle)
+    }
+
+    @Test
+    fun idleModelIsReleasedOnlyWhileThePanelStaysHidden() {
+        val engine = TestEngine()
+        cache.acquire(first, settings) { engine }
+        cache.markIdle(first)
+        assertTrue(cache.markActive(first))
+        assertFalse(cache.isIdle)
+        cache.evictIfIdle()
+        assertEquals(0, engine.releases)
+        assertTrue(cache.acquire(second, settings) { error("should stay warm") }.reused)
+
+        cache.markIdle(second)
+        assertFalse(cache.markActive(first))
+        cache.evictIfIdle()
+        assertEquals(1, engine.releases)
+        assertFalse(cache.isIdle)
+    }
+
+    @Test
+    fun residencyFallsBackToResidentAndOnlyResidentNeverTimesOut() {
+        assertEquals(ModelResidency.RESIDENT, ModelResidency.fromCode(null))
+        assertEquals(ModelResidency.RESIDENT, ModelResidency.fromCode("weekly"))
+        assertEquals(ModelResidency.FIVE_MINUTES, ModelResidency.fromCode("5m"))
+        assertEquals(ModelResidency.DEFAULT, ModelResidency.RESIDENT)
+        assertEquals(null, ModelResidency.RESIDENT.idleMillis)
+        assertEquals(
+            listOf(3_600_000L, 900_000L, 300_000L, 60_000L, 0L),
+            ModelResidency.entries.drop(1).map { it.idleMillis },
+        )
+    }
+
     private class TestEngine(private val failToLoad: Boolean = false) : AsrEngine {
         var loads = 0
         var resets = 0
